@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Farmer user profile data",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "language": { "type": "string", "maxLength": 10 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Farm": {
+      "title": "Farm",
+      "description": "Registered farm plot and location details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 150 },
+        "location": { "type": "string", "maxLength": 200 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "sizeAcres": { "type": "number" },
+        "cropType": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "name", "createdAt"]
+    },
+    "CropRecord": {
+      "title": "CropRecord",
+      "description": "Farm tracker activity log",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 30 },
+        "type": { "type": "string", "maxLength": 50 },
+        "title": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "title", "createdAt"]
+    },
+    "CropAnalysis": {
+      "title": "CropAnalysis",
+      "description": "CropLens disease diagnosis history",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "imageUrl": { "type": "string", "maxLength": 1000 },
+        "disease": { "type": "string", "maxLength": 200 },
+        "confidence": { "type": "number" },
+        "symptoms": { "type": "string", "maxLength": 1000 },
+        "recommendations": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "disease", "createdAt"]
+    },
+    "AIConversation": {
+      "title": "AIConversation",
+      "description": "Krishi AI chat history",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "prompt": { "type": "string", "maxLength": 2000 },
+        "response": { "type": "string", "maxLength": 5000 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "prompt", "createdAt"]
+    },
+    "MarketplaceListing": {
+      "title": "MarketplaceListing",
+      "description": "Agricultural produce marketplace listing",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "cropType": { "type": "string", "maxLength": 100 },
+        "pricePerQuintal": { "type": "number" },
+        "quantityQuintals": { "type": "number" },
+        "location": { "type": "string", "maxLength": 200 },
+        "contactPhone": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "title", "cropType", "createdAt"]
+    },
+    "SavedScheme": {
+      "title": "SavedScheme",
+      "description": "Saved government agricultural scheme",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schemeId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "schemeId", "createdAt"]
+    },
+    "SavedNews": {
+      "title": "SavedNews",
+      "description": "Saved agricultural news article",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 300 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "url": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "title", "createdAt"]
+    },
+    "SatelliteRecord": {
+      "title": "SatelliteRecord",
+      "description": "Satellite field intelligence record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "farmId": { "type": "string", "maxLength": 128 },
+        "ndmi": { "type": "number" },
+        "ndvi": { "type": "number" },
+        "trend": { "type": "string", "maxLength": 100 },
+        "alertCount": { "type": "number" },
+        "aiInsight": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "User profiles"
+    },
+    "/farms/{farmId}": {
+      "schema": { "$ref": "#/entities/Farm" },
+      "description": "User farms"
+    },
+    "/crop_records/{recordId}": {
+      "schema": { "$ref": "#/entities/CropRecord" },
+      "description": "Crop tracker activity records"
+    },
+    "/crop_analysis_history/{analysisId}": {
+      "schema": { "$ref": "#/entities/CropAnalysis" },
+      "description": "CropLens image analysis history"
+    },
+    "/ai_conversations/{convId}": {
+      "schema": { "$ref": "#/entities/AIConversation" },
+      "description": "Krishi AI conversations"
+    },
+    "/marketplace_listings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketplaceListing" },
+      "description": "Marketplace produce listings"
+    },
+    "/saved_schemes/{savedSchemeId}": {
+      "schema": { "$ref": "#/entities/SavedScheme" },
+      "description": "Saved government schemes"
+    },
+    "/saved_news/{savedNewsId}": {
+      "schema": { "$ref": "#/entities/SavedNews" },
+      "description": "Saved agri news"
+    },
+    "/satellite_field_records/{satRecordId}": {
+      "schema": { "$ref": "#/entities/SatelliteRecord" },
+      "description": "Satellite intelligence records"
+    }
+  }
+}

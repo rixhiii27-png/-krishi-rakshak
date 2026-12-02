@@ -1,0 +1,104 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Users collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId);
+      allow list: if false;
+      allow create: if isSignedIn() && request.auth.uid == userId && incoming().uid == userId && incoming().email is string && incoming().email.size() <= 200;
+      allow update: if isSignedIn() && request.auth.uid == userId && incoming().uid == existing().uid && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'language', 'phone', 'updatedAt']);
+      allow delete: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Farms collection
+    match /farms/{farmId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(farmId) && incoming().userId == request.auth.uid && incoming().name is string && incoming().name.size() <= 150;
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && incoming().userId == existing().userId && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'location', 'latitude', 'longitude', 'sizeAcres', 'cropType', 'updatedAt']);
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Crop Records collection
+    match /crop_records/{recordId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(recordId) && incoming().userId == request.auth.uid && incoming().title is string && incoming().title.size() <= 200;
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && incoming().userId == existing().userId && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'date', 'type']);
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Crop Analysis (CropLens) collection
+    match /crop_analysis_history/{analysisId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(analysisId) && incoming().userId == request.auth.uid && incoming().disease is string;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // AI Conversations collection
+    match /ai_conversations/{convId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(convId) && incoming().userId == request.auth.uid && incoming().prompt is string;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Marketplace Listings collection
+    match /marketplace_listings/{listingId} {
+      allow get, list: if isSignedIn(); // All authenticated farmers can view marketplace listings
+      allow create: if isSignedIn() && isValidId(listingId) && incoming().userId == request.auth.uid && incoming().title is string && incoming().cropType is string;
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && incoming().userId == existing().userId && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'pricePerQuintal', 'quantityQuintals', 'location', 'contactPhone']);
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Saved Schemes collection
+    match /saved_schemes/{savedSchemeId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(savedSchemeId) && incoming().userId == request.auth.uid && incoming().schemeId is string;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Saved News collection
+    match /saved_news/{savedNewsId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(savedNewsId) && incoming().userId == request.auth.uid && incoming().title is string;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
+    // Satellite Field Records collection
+    match /satellite_field_records/{satRecordId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(satRecordId) && incoming().userId == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && incoming().userId == existing().userId && incoming().diff(existing()).affectedKeys().hasOnly(['ndmi', 'ndvi', 'trend', 'alertCount', 'aiInsight']);
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+  }
+}
