@@ -428,7 +428,7 @@ export const geminiClient = {
     });
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 35000);
+    const timeoutId = setTimeout(() => controller.abort(), 45000);
 
     let res: Response;
     try {
@@ -444,8 +444,8 @@ export const geminiClient = {
       });
     } catch (networkErr: any) {
       if (networkErr?.name === 'AbortError') {
-        console.error('KRISHI LENS ERROR: Request timed out after 35 seconds');
-        throw new Error('Analysis request timed out after 35 seconds. Please check your network connection and try again.');
+        console.error('KRISHI LENS ERROR: Request timed out after 45 seconds');
+        throw new Error('Analysis request timed out after 45 seconds. Please check your network connection and try again.');
       }
       console.error('KRISHI LENS ERROR: Network failure communicating with Crop Lens API', networkErr);
       throw new Error(`Network error connecting to Crop Lens server: ${networkErr?.message || 'Unknown network error'}`);

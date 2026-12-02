@@ -26,7 +26,7 @@ function getGeminiClient(): GoogleGenAI {
 // Resilient helper with multi-model cascade, retry, and backoff
 async function generateWithRetry(contents: any, config?: any, maxAttempts = 2): Promise<string> {
   const ai = getGeminiClient();
-  const models = ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
+  const models = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
   let lastError: any = null;
 
   const mergedConfig = {
