@@ -1,0 +1,43 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "croplens": {
+      "root": "artifacts/croplens",
+      "framework": "vite"
+    },
+    "api-server": {
+      "root": "artifacts/api-server",
+      "framework": "express",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "croplens",
+          "format": "url",
+          "env": "CROPLENS_CLIENT_URL"
+        }
+      ]
+    },
+    "croplens-video": {
+      "root": "artifacts/croplens-video",
+      "framework": "vite"
+    },
+    "mockup-sandbox": {
+      "root": "artifacts/mockup-sandbox",
+      "framework": "vite"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "api-server"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "croplens"
+      }
+    }
+  ]
+}
