@@ -144,7 +144,7 @@ export function LanguageSelector({ compact = false, className = '', triggerVaria
                         {t('language.title') || 'Choose Language'}
                       </h2>
                       <p className="text-xs font-semibold text-emerald-400 mt-0.5">
-                        22 Scheduled Indian Languages
+                        {t('language.scheduled22')}
                       </p>
                     </div>
                   </div>
@@ -153,7 +153,7 @@ export function LanguageSelector({ compact = false, className = '', triggerVaria
                     type="button"
                     onClick={() => setOpen(false)}
                     className="w-9 h-9 rounded-full bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 flex items-center justify-center transition-colors active:scale-95"
-                    aria-label="Close language selector"
+                    aria-label={t('language.closeSelector')}
                     data-testid="button-close-language-modal"
                   >
                     <X className="w-5 h-5" />
@@ -187,8 +187,14 @@ export function LanguageSelector({ compact = false, className = '', triggerVaria
 
                   {/* Count indicator */}
                   <div className="flex items-center justify-between px-1 mt-2 text-[11px] text-slate-400 font-medium">
-                    <span>{search.trim() ? `Found ${filteredLanguages.length} languages` : 'All 22 Indian Languages + English'}</span>
-                    <span className="text-emerald-400 font-bold">{filteredLanguages.length} available</span>
+                    <span>
+                      {search.trim()
+                        ? t('language.foundCount', { count: filteredLanguages.length })
+                        : t('language.allCount')}
+                    </span>
+                    <span className="text-emerald-400 font-bold">
+                      {t('language.availableCount', { count: filteredLanguages.length })}
+                    </span>
                   </div>
                 </div>
 
@@ -250,13 +256,13 @@ export function LanguageSelector({ compact = false, className = '', triggerVaria
                           <button
                             type="button"
                             onClick={(e) => handleTestVoice(e, item)}
-                            title={`Listen sample in ${item.english}`}
+                            title={t('language.listenSample', { name: item.native })}
                             className={`w-9 h-9 rounded-xl flex items-center justify-center transition-all ${
                               isAudioPlaying
                                 ? 'bg-emerald-500 text-slate-950 animate-pulse'
                                 : 'bg-slate-700/70 text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 active:scale-95'
                             }`}
-                            aria-label={`Listen voice sample for ${item.english}`}
+                            aria-label={t('language.listenSample', { name: item.native })}
                             data-testid={`button-voice-sample-${item.code}`}
                           >
                             <Volume2 className="w-4 h-4" />
@@ -276,14 +282,14 @@ export function LanguageSelector({ compact = false, className = '', triggerVaria
                     <div className="py-12 text-center text-slate-400 space-y-3">
                       <Search className="w-8 h-8 text-slate-600 mx-auto" />
                       <p className="text-sm font-medium">
-                        No language found matching "{search}"
+                        {t('language.noMatch', { query: search })}
                       </p>
                       <button
                         type="button"
                         onClick={() => setSearch('')}
                         className="px-4 py-1.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30"
                       >
-                        Clear search
+                        {t('language.clearSearch')}
                       </button>
                     </div>
                   )}

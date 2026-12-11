@@ -73,8 +73,8 @@
   --chart-3: 39 100% 27%;
   --chart-4: 195 48% 53%;
   --chart-5: 84 36% 46%;
-  --app-font-sans: 'DM Sans', sans-serif;
-  --app-font-serif: 'Bricolage Grotesque', sans-serif;
+  --app-font-sans: 'DM Sans', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Kannada', 'Noto Sans Telugu', 'Noto Sans Tamil', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Nastaliq Urdu', sans-serif;
+  --app-font-serif: 'Bricolage Grotesque', 'DM Sans', 'Noto Sans Devanagari', 'Noto Sans Kannada', 'Noto Sans Telugu', 'Noto Sans Tamil', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Oriya', 'Noto Nastaliq Urdu', sans-serif;
   --app-font-mono: 'Space Mono', monospace;
   --radius: 1rem;
   --elevate-1: rgba(23, 53, 45, 0.05);
@@ -160,7 +160,7 @@
 .text-input:focus, .select-input:focus, .text-area:focus { border-color: #176B4D; box-shadow: 0 0 0 3px rgba(23, 107, 77, 0.18); }
 .text-input::placeholder, .select-input::placeholder, .text-area::placeholder, input::placeholder, textarea::placeholder { color: #62736C; opacity: 0.95; }
 .text-area { resize: vertical; min-height: 100px; }
-.primary-button, .secondary-button, .ghost-button, .danger-button { border: 0; border-radius: 12px; min-height: 46px; padding: 0 17px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-weight: 700; font-size: 14px; text-decoration: none; transition: transform .18s ease, filter .18s ease, background .18s ease; }
+.primary-button, .secondary-button, .ghost-button, .danger-button { border: 0; border-radius: 12px; min-height: 44px; padding: 8px 15px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-weight: 700; font-size: 14px; text-decoration: none; text-align: center; line-height: 1.3; overflow-wrap: anywhere; transition: transform .18s ease, filter .18s ease, background .18s ease; }
 .primary-button:hover, .secondary-button:hover, .ghost-button:hover, .danger-button:hover { transform: translateY(-2px); }
 .primary-button { background: #176B4D; color: #FFFFFF; border: 1px solid #176B4D; box-shadow: 2px 2px 0 rgba(23, 53, 45, .15); }
 .primary-button:hover { background: #12583e; }
@@ -372,4 +372,96 @@ b, strong {
 .main-area,
 .app-root {
   color: #17352D;
+}
+
+/* Multilingual Script & RTL Layout Guarantees (23 Languages) */
+html[data-lang="kn"],
+html[data-lang="te"],
+html[data-lang="ta"],
+html[data-lang="ml"],
+html[data-lang="hi"],
+html[data-lang="mr"],
+html[data-lang="bn"],
+html[data-lang="gu"],
+html[data-lang="pa"],
+html[data-lang="or"],
+html[data-lang="as"],
+html[data-lang="mai"],
+html[data-lang="sa"],
+html[data-lang="kok"],
+html[data-lang="ne"],
+html[data-lang="doi"],
+html[data-lang="mni"],
+html[data-lang="brx"],
+html[data-lang="sat"] {
+  line-height: 1.55;
+}
+
+html[data-lang="kn"] .page-title,
+html[data-lang="te"] .page-title,
+html[data-lang="ta"] .page-title,
+html[data-lang="ml"] .page-title,
+html[data-lang="hi"] .page-title,
+html[data-lang="mr"] .page-title,
+html[data-lang="bn"] .page-title,
+html[data-lang="gu"] .page-title,
+html[data-lang="pa"] .page-title,
+html[data-lang="or"] .page-title {
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+html.rtl-mode {
+  direction: rtl;
+}
+
+html.rtl-mode body {
+  font-family: 'Noto Nastaliq Urdu', 'DM Sans', 'Inter', sans-serif;
+  line-height: 1.75;
+}
+
+html.rtl-mode .page-title,
+html.rtl-mode .section-title,
+html.rtl-mode .card-title {
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+html.rtl-mode .alert-card,
+html.rtl-mode .result-alert {
+  border-left: 1px solid #EBD096;
+  border-right: 4px solid #8A5A00;
+  border-radius: 15px 5px 5px 15px;
+}
+
+html.rtl-mode .toggle.on .toggle-knob {
+  transform: translateX(-20px);
+}
+
+html.rtl-mode .toast-note {
+  right: auto;
+  left: 18px;
+}
+
+html.rtl-mode .mode-switch .primary-button {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+html.rtl-mode .info-block ul {
+  padding-left: 0;
+  padding-right: 18px;
+}
+
+html.rtl-mode .response-box,
+html.rtl-mode .crop-tile,
+html.rtl-mode .language-option {
+  text-align: right;
+}
+
+/* Keep numeric/code badges & Leaflet maps LTR inside RTL pages */
+html.rtl-mode .leaflet-container,
+html.rtl-mode .mono,
+html.rtl-mode [dir="ltr"] {
+  direction: ltr;
 }

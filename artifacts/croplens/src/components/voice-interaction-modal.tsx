@@ -22,6 +22,7 @@ import {
   createSpeechRecognizer,
   getLanguageMetadata,
   checkVoiceSupport,
+  subscribeVoicesChanged,
 } from '@/lib/voice';
 import { geminiClient, type AgricultureAdvice } from '@/lib/gemini-client';
 
@@ -55,7 +56,14 @@ export const VoiceInteractionModal: React.FC<VoiceInteractionModalProps> = ({
   const recognizerRef = useRef<any>(null);
   const editInputRef = useRef<HTMLTextAreaElement>(null);
 
-  const voiceSupport = checkVoiceSupport(language);
+  const [voiceSupport, setVoiceSupport] = useState(() => checkVoiceSupport(language));
+
+  useEffect(() => {
+    setVoiceSupport(checkVoiceSupport(language));
+    return subscribeVoicesChanged(() => {
+      setVoiceSupport(checkVoiceSupport(language));
+    });
+  }, [language]);
 
   // Suggested questions in the active language
   const sampleQuestions = [
@@ -273,6 +281,18 @@ export const VoiceInteractionModal: React.FC<VoiceInteractionModalProps> = ({
 
         {/* Content Body */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+          {/* Honest Browser Voice / Speech Capability Notice */}
+          {(!voiceSupport.recognitionAvailable || !voiceSupport.nativeVoiceFound) && (
+            <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/70 dark:border-amber-700/60 text-amber-950 dark:text-amber-200 text-xs leading-relaxed flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <span>
+                {!voiceSupport.recognitionAvailable
+                  ? t('voice.sttUnsupported', { language: langMeta.native })
+                  : t('voice.fallbackNotice', { language: langMeta.native })}
+              </span>
+            </div>
+          )}
+
           {/* Main Interactive Mic Center */}
           <div className="flex flex-col items-center justify-center py-4 text-center">
             <div className="relative mb-3">
@@ -342,8 +362,8 @@ export const VoiceInteractionModal: React.FC<VoiceInteractionModalProps> = ({
             </div>
           </div>
 
-          {/* Transcript / Input Box */}
-          {(transcript || interimText || isEditing || voiceState === 'listening') && (
+          {/* Transcript / Input Box (Always accessible if STT unsupported so farmer can type in their language) */}
+          {(transcript || interimText || isEditing || voiceState === 'listening' || !voiceSupport.recognitionAvailable) && (
             <div className="bg-slate-50 dark:bg-slate-800/80 border-2 border-emerald-500/30 rounded-2xl p-3.5 sm:p-4 space-y-3">
               <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
                 <span className="flex items-center gap-1.5">

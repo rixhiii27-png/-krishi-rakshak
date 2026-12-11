@@ -13,6 +13,7 @@
 
 import type { AppLanguage } from './locales/types';
 import type { PlantRecord } from './plant-database';
+import { translateKey } from './locales/index';
 
 // 1. Comprehensive Regional Crop Name Mapping
 export const CROP_NAME_LOCALIZATIONS: Record<string, Partial<Record<AppLanguage, string>>> = {
@@ -447,8 +448,155 @@ export const CROP_NAME_LOCALIZATIONS: Record<string, Partial<Record<AppLanguage,
     brx: 'हालि',
     sat: 'ᱥᱟᱥᱟᱝ',
     ks: 'لؠدرٕ',
+    ur: 'ہلدی',
   },
+  ragi: { en: 'Ragi (Finger Millet)', hi: 'रागी / मडुआ', kn: 'ರಾಗಿ', ta: 'கேழ்வரகு / ராகி', te: 'రాగులు', bn: 'রাগি', mr: 'नाचणी', gu: 'રાગી / નાગલી', ml: 'റാഗി', or: 'ମାଣ୍ଡିଆ', pa: 'ਰਾਗੀ', as: 'ৰাগী', ur: 'راگی', ne: 'कोदो', kok: 'नाचणी', mai: 'मडुआ' },
+  jowar: { en: 'Jowar (Sorghum)', hi: 'ज्वार', kn: 'ಜೋಳ', ta: 'சோளம்', te: 'జొన్నలు', bn: 'জোয়ার', mr: 'ज्वारी', gu: 'જુવાર', ml: 'ചോളം', or: 'ଜୁଆର', pa: 'ਜਵਾਰ', as: 'জোৱাৰ', ur: 'جوار', ne: 'जुनेलो' },
+  bajra: { en: 'Bajra (Pearl Millet)', hi: 'बाजरा', kn: 'ಸಜ್ಜೆ', ta: 'கம்பு', te: 'సజ్జలు', bn: 'বাজরা', mr: 'बाजरी', gu: 'બાજરી', ml: 'കമ്പ്', or: 'ବାଜରା', pa: 'ਬਾਜਰਾ', as: 'বাজৰা', ur: 'باجرہ', ne: 'बाजरा' },
+  pigeonpea: { en: 'Tur / Arhar Dal', hi: 'अरहर / तूर दाल', kn: 'ತೊಗರಿ ಬೇಳೆ', ta: 'துவரை', te: 'కందులు', bn: 'অড়হর ডাল', mr: 'तूर डाळ', gu: 'તુવેર', ml: 'തുവരപ്പരിപ്പ്', or: 'ହରଡ଼ ଡାଲି', pa: 'ਅਰਹਰ ਦਾਲ', as: 'ৰহৰ দাইল', ur: 'ارہر دال', ne: 'रहर दाल' },
+  tur: { en: 'Tur Dal', hi: 'तूर / अरहर दाल', kn: 'ತೊಗರಿ', ta: 'துவரை', te: 'కందులు', bn: 'অড়হর', mr: 'तूर', gu: 'તુવેર', ml: 'തുവര', or: 'ହରଡ଼', pa: 'ਅਰਹਰ', as: 'ৰহৰ', ur: 'ارہر' },
+  chickpea: { en: 'Chana (Chickpea)', hi: 'चना', kn: 'ಕಡಲೆಕಾಳು', ta: 'கொண்டைக்கடலை', te: 'శనగలు', bn: 'ছোলা', mr: 'हरभरा', gu: 'ચણા', ml: 'കടല', or: 'ବୁଟ', pa: 'ਛੋਲੇ', as: 'বুটমাহ', ur: 'چنا', ne: 'चना' },
+  moong: { en: 'Moong (Green Gram)', hi: 'मूंग', kn: 'ಹೆಸರುಕಾಳು', ta: 'பாசிப்பயறு', te: 'పెసలు', bn: 'মুগ ডাল', mr: 'मूग', gu: 'મગ', ml: 'ചെറുപയർ', or: 'ମୁଗ', pa: 'ਮੂੰਗੀ', as: 'মগু', ur: 'مونگ', ne: 'मुगी' },
+  urad: { en: 'Urad (Black Gram)', hi: 'उड़द', kn: 'ಉದ್ದಿನಕಾಳು', ta: 'உளுந்து', te: 'మినుములు', bn: 'বিউলির ডাল', mr: 'उडीद', gu: 'અડદ', ml: 'ഉഴുന്ന്', or: 'ବିରି', pa: 'ਮਾਂਹ', as: 'মাটিমাহ', ur: 'ماش / اُڑد', ne: 'मास' },
+  okra: { en: 'Okra (Bhindi)', hi: 'भिंडी', kn: 'ಬೆಂಡೆಕಾಯಿ', ta: 'வெண்டைக்காய்', te: 'బెండకాయ', bn: 'ঢেঁড়স', mr: 'भेंडी', gu: 'ભીંડા', ml: 'വെണ്ടയ്ക്ക', or: 'ଭେଣ୍ଡି', pa: 'ਭਿੰਡੀ', as: 'ভেন্দি', ur: 'بھنڈی', ne: 'भिन्डी' },
+  cabbage: { en: 'Cabbage', hi: 'पत्तागोभी', kn: 'ಎಲೆಕೋಸು', ta: 'முட்டைக்கோஸ்', te: 'క్యాబేజీ', bn: 'বাঁধাকপি', mr: 'कोबी', gu: 'કોબીજ', ml: 'കാബേജ്', or: 'ବନ୍ଧାକୋବି', pa: 'ਬੰਦਗੋਭੀ', as: 'বন্ধাকবি', ur: 'بند گوبھی', ne: 'बन्दागोभी' },
+  cauliflower: { en: 'Cauliflower', hi: 'फूलगोभी', kn: 'ಹೂಕೋಸು', ta: 'காலிஃபிளவர்', te: 'క్యాలీఫ్లవర్', bn: 'ফুলকপি', mr: 'फ्लॉवर', gu: 'ફ્લાવર', ml: 'കോളിഫ്ലവർ', or: 'ଫୁଲକୋବି', pa: 'ਫੁੱਲਗੋਭੀ', as: 'ফুলকবি', ur: 'پھول گوبھی', ne: 'काउली' },
+  coriander: { en: 'Coriander', hi: 'धनिया', kn: 'ಕೊತ್ತಂಬರಿ', ta: 'கொத்தமல்லி', te: 'కొత్తిమీర', bn: 'ধনে', mr: 'कोथिंबीर / धणे', gu: 'ધાણા', ml: 'മല്ലി', or: 'ଧନିଆ', pa: 'ਧਨੀਆ', as: 'ধনিয়া', ur: 'دھنیا', ne: 'धनिया' },
+  cumin: { en: 'Cumin (Jeera)', hi: 'जीरा', kn: 'ಜೀರಿಗೆ', ta: 'சீரகம்', te: 'జీలకర్ర', bn: 'জিরা', mr: 'जिरे', gu: 'જીરું', ml: 'ജീരകം', or: 'ଜିରା', pa: 'ਜ਼ੀਰਾ', as: 'জিৰা', ur: 'زیرہ', ne: 'जिरा' },
+  pepper: { en: 'Black Pepper', hi: 'काली मिर्च', kn: 'ಕಾಳುಮೆಣಸು', ta: 'மிளகு', te: 'మిరియాలు', bn: 'গোলমরিচ', mr: 'काळी मिरी', gu: 'કાળા મરી', ml: 'കുരുമുളക്', or: 'ଗୋଲମରିଚ', pa: 'ਕਾਲੀ ਮਿਰਚ', as: 'জালুক', ur: 'کالی مرچ', ne: 'मरिच' },
+  cardamom: { en: 'Cardamom', hi: 'इलायची', kn: 'ಏಲಕ್ಕಿ', ta: 'ஏலக்காய்', te: 'యాలకులు', bn: 'এলাচ', mr: 'वेलदोडा', gu: 'એલચી', ml: 'ഏലക്ക', or: 'ଅଳେଇଚ', pa: 'ਇਲਾਇਚੀ', as: 'ইলাচী', ur: 'الائچی', ne: 'अलैंची' },
+  sunflower: { en: 'Sunflower', hi: 'सूरजमुखी', kn: 'ಸೂರ್ಯಕಾಂತಿ', ta: 'சூரியகாந்தி', te: 'పొద్దుతిరుగుడు', bn: 'সূর্যমুখী', mr: 'सूर्यफूल', gu: 'સૂર્યમુખી', ml: 'സൂര്യകാന്തി', or: 'ସୂର୍ଯ୍ୟମୁଖୀ', pa: 'ਸੂਰਜਮੁਖੀ', as: 'বেলিফুল', ur: 'سورج مکھی', ne: 'सूर्यमुखी' },
+  sesame: { en: 'Sesame (Til)', hi: 'तिल', kn: 'ಎಳ್ಳು', ta: 'எள்', te: 'నువ్వులు', bn: 'তিল', mr: 'तीळ', gu: 'તલ', ml: 'എള്ള്', or: 'ରାଶି', pa: 'ਤਿਲ', as: 'তিল', ur: 'تل', ne: 'तिल' },
+  coconut: { en: 'Coconut', hi: 'नारियल', kn: 'ತೆಂಗಿನಕಾಯಿ', ta: 'தேங்காய்', te: 'కొబ్బరి', bn: 'নারকেল', mr: 'नारळ', gu: 'નાળિયેર', ml: 'തേങ്ങ', or: 'ନଡ଼ିଆ', pa: 'ਨਾਰੀਅਲ', as: 'নাৰিকল', ur: 'ناریل', ne: 'नरिवल' },
+  arecanut: { en: 'Arecanut (Supari)', hi: 'सुपारी', kn: 'ಅಡಿಕೆ', ta: 'பாக்கு', te: 'పోకచెక్క', bn: 'সুপারি', mr: 'सुपारी', gu: 'સોપારી', ml: 'അടയ്ക്ക', or: 'ଗୁଆ', pa: 'ਸੁਪਾਰੀ', as: 'তামোল', ur: 'سپاری', ne: 'सुपारी' },
+  coffee: { en: 'Coffee', hi: 'कॉफी', kn: 'ಕಾಫಿ', ta: 'காபி', te: 'కాఫీ', bn: 'কফি', mr: 'कॉफी', gu: 'કોફી', ml: 'കാപ്പി', or: 'କଫି', pa: 'ਕੌਫੀ', as: 'কফি', ur: 'کافی', ne: 'कफी' },
+  tea: { en: 'Tea', hi: 'चाय', kn: 'ಚಹಾ', ta: 'தேயிலை', te: 'తేయాకు', bn: 'চা', mr: 'चहा', gu: 'ચા', ml: 'തേയില', or: 'ଚା', pa: 'ਚਾਹ', as: 'চাহ', ur: 'چائے', ne: 'चिया' },
+  grapes: { en: 'Grapes', hi: 'अंगूर', kn: 'ದ್ರಾಕ್ಷಿ', ta: 'திராட்சை', te: 'ద్రాక్ష', bn: 'আঙুর', mr: 'द्राक्षे', gu: 'દ્રાક્ષ', ml: 'മുന്തിരി', or: 'ଅଙ୍ଗୁର', pa: 'ਅੰਗੂਰ', as: 'আঙুৰ', ur: 'انگور', ne: 'अंगुर' },
+  pomegranate: { en: 'Pomegranate', hi: 'अनार', kn: 'ದಾಳಿಂಬೆ', ta: 'மாதுளை', te: 'దానిమ్మ', bn: 'ডালিম / বেদানা', mr: 'डाळिंब', gu: 'દાડમ', ml: 'മാതളനാരങ്ങ', or: 'ଡାଳିମ୍ବ', pa: 'ਅਨਾਰ', as: 'ডালিম', ur: 'انار', ne: 'अनार' },
+  papaya: { en: 'Papaya', hi: 'पपीता', kn: 'ಪಪ್ಪಾಯಿ', ta: 'பப்பாளி', te: 'బొప్పాయి', bn: 'পেঁপে', mr: 'पपई', gu: 'પપૈયું', ml: 'പപ്പായ', or: 'ଅମୃତଭଣ୍ଡା', pa: 'ਪਪੀਤਾ', as: 'অমিতা', ur: 'پپیتا', ne: 'मेवा' },
+  guava: { en: 'Guava', hi: 'अमरूद', kn: 'ಸೀಬೆಹಣ್ಣು', ta: 'கொய்யா', te: 'జామ', bn: 'পেয়ারা', mr: 'पेरू', gu: 'જામફળ', ml: 'പേരയ്ക്ക', or: 'ପିଜୁଳି', pa: 'ਅਮਰੂਦ', as: 'মধুৰিআম', ur: 'امرود', ne: 'अम्बा' },
+  apple: { en: 'Apple', hi: 'सेब', kn: 'ಸೇಬು', ta: 'ஆப்பிள்', te: 'యాపిల్', bn: 'আপেল', mr: 'सफरचंद', gu: 'સફરજન', ml: 'ആപ്പിൾ', or: 'ସେଓ', pa: 'ਸੇਬ', as: 'আপেল', ur: 'سیب', ne: 'स्याउ', ks: 'ژوٗنٹھ' },
+  orange: { en: 'Orange', hi: 'संतरा', kn: 'ಕಿತ್ತಳೆ', ta: 'ஆரஞ்சு', te: 'నారింజ', bn: 'কমলালেবু', mr: 'संत्रे', gu: 'સંતરા', ml: 'ഓറഞ്ച്', or: 'କମଳା', pa: 'ਸੰਤਰਾ', as: 'সুমথিৰা', ur: 'سنگترہ', ne: 'सुन्तला' },
+  lemon: { en: 'Lemon', hi: 'नींबू', kn: 'ನಿಂಬೆಹಣ್ಣು', ta: 'எலுமிச்சை', te: 'నిమ్మకాయ', bn: 'পাতিলেবু', mr: 'लिंबू', gu: 'લીંબુ', ml: 'നാരങ്ങ', or: 'ଲେମ୍ବୁ', pa: 'ਨਿੰਬੂ', as: 'নেমু', ur: 'لیموں', ne: 'कागती' },
+  watermelon: { en: 'Watermelon', hi: 'तरबूज', kn: 'ಕಲ್ಲಂಗಡಿ', ta: 'தர்பூசணி', te: 'పుచ్చకాయ', bn: 'তরমুজ', mr: 'कलिंगड', gu: 'તરબૂચ', ml: 'തണ്ണിമത്തൻ', or: 'ତରଭୁଜ', pa: 'ਤਰਬੂਜ਼', as: 'তৰমুজ', ur: 'تربوز', ne: 'खर्बुजा' },
+  carrot: { en: 'Carrot', hi: 'गाजर', kn: 'ಕ್ಯಾರೆಟ್', ta: 'கேரட்', te: 'క్యారెట్', bn: 'গাজর', mr: 'गाजर', gu: 'ગાજર', ml: 'കാരറ്റ്', or: 'ଗାଜର', pa: 'ਗਾਜਰ', as: 'গাজৰ', ur: 'گاجر', ne: 'गाजर' },
+  cucumber: { en: 'Cucumber', hi: 'खीरा', kn: 'ಸೌತೆಕಾಯಿ', ta: 'வெள்ளரிக்காய்', te: 'దోసకాయ', bn: 'শসা', mr: 'काकडी', gu: 'કાકડી', ml: 'വെള്ളരിക്ക', or: 'କାକୁଡ଼ି', pa: 'ਖੀਰਾ', as: 'তিয়ঁহ', ur: 'کھیرا', ne: 'काँक्रो' },
+  pumpkin: { en: 'Pumpkin', hi: 'कद्दू', kn: 'ಕುಂಬಳಕಾಯಿ', ta: 'பூசணிக்காய்', te: 'గుమ్మడికాయ', bn: 'কুমড়ো', mr: 'भोपळा', gu: 'કોળું', ml: 'മത്തങ്ങ', or: 'କଖାରୁ', pa: 'ਕੱਦੂ', as: 'ৰঙালাউ', ur: 'کدو', ne: 'फर्सी' },
+  spinach: { en: 'Spinach', hi: 'पालक', kn: 'ಪಾಲಕ್ ಸೊಪ್ಪು', ta: 'பசலைக்கீரை', te: 'పాలకూర', bn: 'পালং শাক', mr: 'पालक', gu: 'પાલક', ml: 'ചീര', or: 'ପାଳଙ୍ଗ', pa: 'ਪਾਲਕ', as: 'পালেং শাক', ur: 'پالک', ne: 'पालुङ्गो' },
+  peas: { en: 'Green Peas', hi: 'मटर', kn: 'ಬಟಾಣಿ', ta: 'பட்டாணி', te: 'బఠానీలు', bn: 'মটরশুঁটি', mr: 'वाटाणा', gu: 'વટાણા', ml: 'ഗ്രീൻ പീസ്', or: 'ମଟର', pa: 'ਮਟਰ', as: 'মটৰ', ur: 'مٹر', ne: 'केराउ' },
+  cashew: { en: 'Cashew', hi: 'काजू', kn: 'ಗೋಡಂಬಿ', ta: 'முந்திரி', te: 'జీడిపప్పు', bn: 'কাজুবাদাম', mr: 'काजू', gu: 'કાજુ', ml: 'കശുവണ്ടി', or: 'କାଜୁ', pa: 'ਕਾਜੂ', as: 'কাজু বাদাম', ur: 'کاجو', ne: 'काजु', kok: 'काजू' },
+  jute: { en: 'Jute', hi: 'जूट / पटसन', kn: 'ಸೆಣಬು', ta: 'சணல்', te: 'జనపనార', bn: 'পাট', mr: 'ताग', gu: 'શણ', ml: 'ചണം', or: 'ଝୋଟ', pa: 'ਜੂਟ', as: 'মৰাপাট', ur: 'پٹ سن', ne: 'जुठ' },
+  'vanilla orchid': { en: 'Vanilla Orchid', hi: 'वेनिला ऑर्किड', kn: 'ವೆನಿಲ್ಲಾ ಆರ್ಕಿಡ್', ta: 'வெண்ணிலா ஆர்க்கிட்', te: 'వెనిల్లా ఆర్కిడ్', bn: 'ভ্যানিলা অর্কিড', mr: 'व्हॅनिला ऑर्किड', gu: 'વેનીલા ઓર્કિડ', ml: 'വാനില ഓർക്കിഡ്', or: 'ଭାନିଲା ଅର୍କିଡ୍', pa: 'ਵਨੀਲਾ ਆਰਕਿਡ', as: 'ভেনিলা অৰ্কিড', ur: 'ونیلا آرکڈ', ne: 'भ्यानिला अर्किड', mai: 'वेनिला ऑर्किड', sa: 'वेनिला पुष्पम्', kok: 'व्हॅनिला ऑर्किड', sd: 'وينيلا آرڪڊ', doi: 'वेनिला ऑर्किड', mni: 'ভেনিলা ওৰ্কিড', brx: 'भेनिला अर्किड', sat: 'ᱵᱷᱮᱱᱤᱞᱟ ᱚᱨᱠᱤᱰ', ks: 'ونیلا آرکڈ' },
+  vanilla: { en: 'Vanilla', hi: 'वेनिला', kn: 'ವೆನಿಲ್ಲಾ', ta: 'வெண்ணிலா', te: 'వెనిల్లా', bn: 'ভ্যানিলা', mr: 'व्हॅनिला', gu: 'વેનીલા', ml: 'വാനില', or: 'ଭାନିଲା', pa: 'ਵਨੀਲਾ', as: 'ভেনিলা', ur: 'ونیلا', ne: 'भ्यानिला', mai: 'वेनिला', sa: 'वेनिला', kok: 'व्हॅनिला', sd: 'وينيلا', doi: 'वेनिला', mni: 'ভেনিলা', brx: 'भेनिला', sat: 'ᱵᱷᱮᱱᱤᱞᱟ', ks: 'ونیلا' },
+  'abyssinian oat': { en: 'Abyssinian Oat', hi: 'एबिसिनियन जई', kn: 'ಅಬಿಸೀನಿಯನ್ ಓಟ್', ta: 'அபிசீனியன் ஓட்ஸ்', te: 'అబిసీనియన్ ఓట్', bn: 'অ্যাবিসিনিয়ান ওট (জই)', mr: 'ॲबिसिनियन ओट (जई)', gu: 'એબિસિનિયન ઓટ (જવ)', ml: 'അബിസീനിയൻ ഓട്സ്', or: 'ଆବିସିନିଆନ୍ ଓଟ୍', pa: 'ਐਬੀਸੀਨੀਅਨ ਜਵੀ', as: 'এবিচিনিয়ান অ’ট', ur: 'حبشی جئی', ne: 'एबिसिनियन जै', mai: 'एबिसिनियन जई', sa: 'एबिसिनियन् यविका', kok: 'ॲबिसिनियन ओट', sd: 'حبشي جئي', doi: 'एबिसिनियन जई', mni: 'এবিচিনিয়ান ওট', brx: 'एबिसिनियान अट', sat: 'ᱟᱵᱤᱥᱤᱱᱤᱭᱟᱱ ᱳᱴ', ks: 'حبشی جئی' },
+  'abyssinian pea': { en: 'Abyssinian Pea', hi: 'एबिसिनियन मटर', kn: 'ಅಬಿಸೀನಿಯನ್ ಬಟಾಣಿ', ta: 'அபிசீனியன் பட்டாணி', te: 'అబిసీనియన్ బఠానీ', bn: 'অ্যাবিসিনিয়ান মটরশুঁটি', mr: 'ॲबिसिनियन वाटाणा', gu: 'એબિસિનિયન વટાણા', ml: 'അബിസീനിയൻ പയർ', or: 'ଆବିସିନିଆନ୍ ମଟର', pa: 'ਐਬੀਸੀਨੀਅਨ ਮਟਰ', as: 'এবিচিনিয়ান মটৰ', ur: 'حبشی مٹر', ne: 'एबिसिनियन केराउ', mai: 'एबिसिनियन मटर', sa: 'एबिसिनियन् कलायः', kok: 'ॲबिसिनियन वाटाणो', sd: 'حبشي مٽر', doi: 'एबिसिनियन मटर', mni: 'এবিচিনিয়ান হৱাই-মটৰ', brx: 'एबिसिनियान मटर', sat: 'ᱟᱵᱤᱥᱤᱱᱤᱭᱟᱱ ᱢᱚᱴᱚᱨ', ks: 'حبشی مٹر' },
+  'balsam apple': { en: 'Balsam Apple', hi: 'बालसम सेब / जंगली करेला', kn: 'ಬಾಲ್ಸಮ್ ಸೇಬು / ಕಾಡು ಹಾಗಲಕಾಯಿ', ta: 'பால்சம் ஆப்பிள் / காட்டுப் பாகற்காய்', te: 'బాల్సమ్ ఆపిల్ / అడవి కాకర', bn: 'বালসাম আপেল / বন করলা', mr: 'बालसम सफरचंद / रान कारले', gu: 'બાલસમ સફરજન / જંગલી કારેલા', ml: 'ബാൽസം ആപ്പിൾ / കാട്ടുപാവയ്ക്ക', or: 'ବାଲସାମ୍ ସେଓ / ବଣ କଲରା', pa: 'ਬਾਲਸਮ ਸੇਬ / ਜੰਗਲੀ ਕਰੇਲਾ', as: 'বালচাম আপেল / বন তিতা কেৰেলা', ur: 'بالسم سیب / جنگلی کریلا', ne: 'बालसम स्याउ / वन करेला', mai: 'जंगली करैला', sa: 'वनकारवेल्लम्', kok: 'रान कारलें', sd: 'جنگلي ڪريلو', doi: 'जंगली करेला', mni: 'বালচাম এপল', brx: 'बालसाम आपेल', sat: 'ᱵᱟᱞᱥᱟᱢ ᱟᱯᱮᱞ', ks: 'جنگلی کریلا' },
+  oat: { en: 'Oat', hi: 'जई (ओट्स)', kn: 'ಓಟ್ಸ್', ta: 'ஓட்ஸ்', te: 'ఓట్స్', bn: 'জই (ওট)', mr: 'जई (ओट)', gu: 'જઈ (ઓટ)', ml: 'ഓട്സ്', or: 'ଓଟ୍', pa: 'ਜਵੀ (ਓਟ)', as: 'অ’ট', ur: 'جئی', ne: 'जै' },
+  barley: { en: 'Barley', hi: 'जौ', kn: 'ಬಾರ್ಲಿ', ta: 'பார்லி / வாற்கோதுமை', te: 'బార్లీ', bn: 'যব (বার্লি)', mr: 'जव (बार्ली)', gu: 'જવ', ml: 'ബാർലി', or: 'ଯବ', pa: 'ਜੌਂ', as: 'যৱ', ur: 'جو', ne: 'जौ' },
+  'bitter gourd': { en: 'Bitter Gourd', hi: 'करेला', kn: 'ಹಾಗಲಕಾಯಿ', ta: 'பாகற்காய்', te: 'కాకరకాయ', bn: 'করলা', mr: 'कारले', gu: 'કારેલા', ml: 'പാവയ്ക്ക', or: 'କଲରା', pa: 'ਕਰੇਲਾ', as: 'তিতা কেৰেলা', ur: 'کریلا', ne: 'तीते करेला' },
+  'bottle gourd': { en: 'Bottle Gourd', hi: 'लौकी', kn: 'ಸೋರೆಕಾಯಿ', ta: 'சுரைக்காய்', te: 'సొరకాయ', bn: 'লাউ', mr: 'दुधी भोपळा', gu: 'દૂધી', ml: 'ചുരയ്ക്ക', or: 'ଲାଉ', pa: 'ਘੀਆ / ਲੌਕੀ', as: 'লাউ', ur: 'لوکی', ne: 'लौका' },
+  'ridge gourd': { en: 'Ridge Gourd', hi: 'तोरई', kn: 'ಹೀರೆಕಾಯಿ', ta: 'பீர்க்கங்காய்', te: 'బీరకాయ', bn: 'ঝিঙে', mr: 'दोडका', gu: 'તુરિયા', ml: 'പീച്ചിങ്ങ', or: 'ଜହ୍ନି', pa: 'ਤੋਰੀ', as: 'জিকা', ur: 'توری', ne: 'घिरौला' },
+  'snake gourd': { en: 'Snake Gourd', hi: 'चिचिंडा', kn: 'ಪಡವಲಕಾಯಿ', ta: 'புடலங்காய்', te: 'పొట్లకాయ', bn: 'চিচিঙ্গা', mr: 'पडवळ', gu: 'પંડોળા', ml: 'പടവലങ്ങ', or: 'ଛଚିନ୍ଦ୍ରା', pa: 'ਚਿਚਿੰਡਾ', as: 'ধুন্দুলি', ur: 'چچنڈا', ne: 'चिचिन्डो' },
+  'ash gourd': { en: 'Ash Gourd', hi: 'पेठा / सफेद कद्दू', kn: 'ಬೂದುಗುಂಬಳಕಾಯಿ', ta: 'வெண்பூசணி', te: 'బూడిద గుమ్మడికాయ', bn: 'চালকুমড়ো', mr: 'कोहळा', gu: 'સફેદ કોળું', ml: 'കുമ്പളങ്ങ', or: 'ପାଣିକଖାରୁ', pa: 'ਪੇਠਾ', as: 'কোমোৰা', ur: 'پیٹھا', ne: 'कुभिन्डो' },
+  'sweet potato': { en: 'Sweet Potato', hi: 'शकरकंद', kn: 'ಗೆಣಸು', ta: 'சர்க்கரைவள்ளிக்கிழங்கு', te: 'చిలగడదుంప', bn: 'মিষ্টি আলু', mr: 'रताळे', gu: 'શક્કરિયા', ml: 'മധുരക്കിഴങ്ങ്', or: 'କନ୍ଦମୂଳ', pa: 'ਸ਼ਕਰਕੰਦੀ', as: 'মিঠা আলু', ur: 'شکر قندی', ne: 'सखरखण्ड' },
+  cassava: { en: 'Cassava / Tapioca', hi: 'कसावा / साबूदाना कंद', kn: 'ಮರಗೆಣಸು', ta: 'மரவள்ளிக்கிழங்கு', te: 'కర్రపెండలం', bn: 'শিমুল আলু', mr: 'साबुदाणा कंद', gu: 'કસાવા', ml: 'മരച്ചീനി / കപ്പ', or: 'କାଠଆଳୁ', pa: 'ਕਸਾਵਾ', as: 'শিমলু আলু', ur: 'کساوا', ne: 'सिमल तरुल' },
+  radish: { en: 'Radish', hi: 'मूली', kn: 'ಮೂಲಂಗಿ', ta: 'முள்ளங்கி', te: 'ముల్లంగి', bn: 'মুলা', mr: 'मुळा', gu: 'મૂળા', ml: 'മുള്ളങ്കി', or: 'ମୂଳା', pa: 'ਮੂਲੀ', as: 'মূলা', ur: 'مولی', ne: 'मूला' },
+  beetroot: { en: 'Beetroot', hi: 'चुकंदर', kn: 'ಬೀಟ್‌ರೂಟ್', ta: 'பீட்ரூட்', te: 'బీట్‌రూట్', bn: 'বিট', mr: 'बीट', gu: 'બીટ', ml: 'ബീറ്റ്റൂട്ട്', or: 'ବିଟ୍', pa: 'ਚੁਕੰਦਰ', as: 'বিট', ur: 'چقندر', ne: 'चुकन्दर' },
+  fenugreek: { en: 'Fenugreek (Methi)', hi: 'मेथी', kn: 'ಮೆಂತ್ಯ', ta: 'வெந்தயம்', te: 'మెంతులు', bn: 'মেথি', mr: 'मेथी', gu: 'મેથી', ml: 'ഉലുവ', or: 'ମେଥି', pa: 'ਮੇਥੀ', as: 'মেথি', ur: 'میتھی', ne: 'मेथी' },
+  fennel: { en: 'Fennel (Saunf)', hi: 'सौंफ', kn: 'ಸೋಂಪು', ta: 'சோம்பு', te: 'సోంపు', bn: 'মৌরি', mr: 'बडीशेप', gu: 'વરિયાળી', ml: 'പെരുംജീരകം', or: 'ପାନମଧୁରୀ', pa: 'ਸੌਂਫ', as: 'গুৱামুৰি', ur: 'سونف', ne: 'सौंफ' },
+  clove: { en: 'Clove', hi: 'लौंग', kn: 'ಲವಂಗ', ta: 'கிராம்பு', te: 'లవంగాలు', bn: 'লবঙ্গ', mr: 'लवंग', gu: 'લવિંગ', ml: 'ഗ്രാമ്പൂ', or: 'ଲବଙ୍ଗ', pa: 'ਲੌਂਗ', as: 'লং', ur: 'لونگ', ne: 'ल्वाङ' },
+  cinnamon: { en: 'Cinnamon', hi: 'दालचीनी', kn: 'ದಾಲ್ಚಿನ್ನಿ', ta: 'இலவங்கப்பட்டை', te: 'దాల్చిన చెక్క', bn: 'দারুচিনি', mr: 'दालचिनी', gu: 'તજ', ml: 'കറുവാപ്പട്ട', or: 'ଡାଲଚିନି', pa: 'ਦਾਲਚੀਨੀ', as: 'দালচেনি', ur: 'دارچینی', ne: 'दालचिनी' },
+  saffron: { en: 'Saffron (Kesar)', hi: 'केसर', kn: 'ಕೇಸರಿ', ta: 'குங்குமப்பூ', te: 'కుంకుమపువ్వు', bn: 'জাফরান / কেশর', mr: 'केशर', gu: 'કેસર', ml: 'കുങ്കുമപ്പൂവ്', or: 'କେଶର', pa: 'ਕੇਸਰ', as: 'কেশৰ', ur: 'زعفران', ne: 'केसर', ks: 'کۄنٛگ' },
+  castor: { en: 'Castor', hi: 'अरंडी', kn: 'ಹರಳು', ta: 'ஆமணக்கு', te: 'ఆముదం', bn: 'রেড়ি', mr: 'एरंड', gu: 'એરંડા', ml: 'ആവണക്ക്', or: 'ଜଡ଼ା', pa: 'ਅਰਿੰਡ', as: 'এৰা', ur: 'ارنڈی', ne: 'अँडेर' },
+  linseed: { en: 'Linseed / Flax', hi: 'अलसी', kn: 'ಅಗಸೆ ಬೀಜ', ta: 'ஆளி விதை', te: 'అవిసె గింజలు', bn: 'তিসি', mr: 'जवस', gu: 'અળસી', ml: 'ചണവിത്ത്', or: 'ପେଶୀ', pa: 'ਅਲਸੀ', as: 'তিচি', ur: 'السی', ne: 'आलस' },
+  safflower: { en: 'Safflower', hi: 'कुसुम', kn: 'ಕುಸುಬೆ', ta: 'குசும்பா', te: 'కుసుమ', bn: 'কুসুম', mr: 'करडई', gu: 'કુસુમ', ml: 'കുസുംബ', or: 'କୁସୁମ', pa: 'ਕੁਸੁਮ', as: 'কুসুম', ur: 'کسم', ne: 'कुसुम' },
+  pineapple: { en: 'Pineapple', hi: 'अनानास', kn: 'ಅನಾನಸ್', ta: 'அன்னாசிப்பழம்', te: 'అనాసపండు', bn: 'আনারস', mr: 'अननस', gu: 'અનાનસ', ml: 'കൈതച്ചക്ക', or: 'ସପୁରି', pa: 'ਅਨਾਨਾਸ', as: 'আনাৰস', ur: 'انناس', ne: 'भुइँकटहर' },
+  jackfruit: { en: 'Jackfruit', hi: 'कटहल', kn: 'ಹಲಸಿನ ಹಣ್ಣು', ta: 'பலாப்பழம்', te: 'పనసపండు', bn: 'কাঁঠাল', mr: 'फणस', gu: 'ફણસ', ml: 'ചക്ക', or: 'ପଣସ', pa: 'ਕਟਹਲ', as: 'কঁঠাল', ur: 'کٹہل', ne: 'रुखकटहर' },
+  sapota: { en: 'Sapota (Chikoo)', hi: 'चीकू', kn: 'ಸಪೋಟ', ta: 'சப்போட்டா', te: 'సపోటా', bn: 'সফেদা', mr: 'चिकू', gu: 'ચીકુ', ml: 'സപ്പോട്ട', or: 'ସପେଟା', pa: 'ਚੀਕੂ', as: 'চিকু', ur: 'چیکو', ne: 'चिकु' },
+  lychee: { en: 'Lychee', hi: 'लीची', kn: 'ಲಿಚಿ', ta: 'லிச்சி', te: 'లిచీ', bn: 'লিচু', mr: 'लिची', gu: 'લીચી', ml: 'ലിച്ചി', or: 'ଲିଚୁ', pa: 'ਲੀਚੀ', as: 'লিচু', ur: 'لیچی', ne: 'लिची' },
+  fig: { en: 'Fig (Anjeer)', hi: 'अंजीर', kn: 'ಅಂಜೂರ', ta: 'அத்திப்பழம்', te: 'అత్తిపండు', bn: 'ডুমুর / আঞ্জির', mr: 'अंजीर', gu: 'અંજીર', ml: 'അത്തിപ്പഴം', or: 'ଡିମିରି', pa: 'ਅੰਜੀਰ', as: 'ডিমৰু', ur: 'انجیر', ne: 'अन्जीर' },
+  tulsi: { en: 'Tulsi (Holy Basil)', hi: 'तुलसी', kn: 'ತುಳಸಿ', ta: 'துளசி', te: 'తులసి', bn: 'তুলসী', mr: 'तुळस', gu: 'તુલસી', ml: 'തുളസി', or: 'ତୁଳସୀ', pa: 'ਤੁਲਸੀ', as: 'তুলসী', ur: 'تلسی', ne: 'तुलसी' },
+  neem: { en: 'Neem', hi: 'नीम', kn: 'ಬೇವು', ta: 'வேம்பு', te: 'వేప', bn: 'নিম', mr: 'कडुनिंब', gu: 'લીમડો', ml: 'ആര്യവേപ്പ്', or: 'ନିମ୍ବ', pa: 'ਨਿੰਮ', as: 'নিম', ur: 'نیم', ne: 'निम' },
+  'aloe vera': { en: 'Aloe Vera', hi: 'एलोवेरा / घृतकुमारी', kn: 'ಲೋಳೆಸರ', ta: 'கற்றாழை', te: 'కలబంద', bn: 'ঘৃতকুমারী', mr: 'कोरफड', gu: 'કુંવારપાઠું', ml: 'കറ്റാർവാഴ', or: 'ଘିକୁଆଁରୀ', pa: 'ਕੁਆਰ ਗੰਦਲ', as: 'ছালকুঁৱৰী', ur: 'کوار گندل', ne: 'घ्यू कुमारी' },
+  ashwagandha: { en: 'Ashwagandha', hi: 'अश्वगंधा', kn: 'ಅಶ್ವಗಂಧ', ta: 'அமுக்கரா / அஸ்வகந்தா', te: 'అశ్వగంధ', bn: 'অশ্বগন্ধা', mr: 'अश्वगंधा', gu: 'અશ્વગંધા', ml: 'അമുക്കുരം', or: 'ଅଶ୍ୱଗନ୍ଧା', pa: 'ਅਸ਼ਵਗੰਧਾ', as: 'অশ্বগন্ধা', ur: 'اشوگندھا', ne: 'अश्वगन्धा' },
+  moringa: { en: 'Moringa (Drumstick)', hi: 'सहजन (मोरिंगा)', kn: 'ನುಗ್ಗೆಕಾಯಿ', ta: 'முருங்கை', te: 'మునగ', bn: 'সজনে', mr: 'शेवगा', gu: 'સરગવો', ml: 'മുരിങ്ങ', or: 'ସଜନା', pa: 'ਸੁਹਾਂਜਣਾ', as: 'চজিনা', ur: 'سہانجنا', ne: 'सजिवन' },
+  bamboo: { en: 'Bamboo', hi: 'बांस', kn: 'ಬಿದಿರು', ta: 'மூங்கில்', te: 'వెదురు', bn: 'বাঁশ', mr: 'बांबू', gu: 'વાંસ', ml: 'മുള', or: 'ବାଉଁଶ', pa: 'ਬਾਂਸ', as: 'বাঁহ', ur: 'بانس', ne: 'बाँस' },
+  teak: { en: 'Teak', hi: 'सागौन', kn: 'ತೇಗ', ta: 'தேக்கு', te: 'టేకు', bn: 'সেগুন', mr: 'सागवान', gu: 'સાગ', ml: 'തേക്ക്', or: 'ଶାଗୁଆନ', pa: 'ਸਾਗਵਾਨ', as: 'চেগুন', ur: 'ساگوان', ne: 'सागवान' },
+  rose: { en: 'Rose', hi: 'गुलाब', kn: 'ಗುಲಾಬಿ', ta: 'ரோஜா', te: 'గులాబీ', bn: 'গোলাপ', mr: 'गुलाब', gu: 'ગુલાબ', ml: 'റോസ്', or: 'ଗୋଲାପ', pa: 'ਗੁਲਾਬ', as: 'গোলাপ', ur: 'گلاب', ne: 'गुलाब' },
+  marigold: { en: 'Marigold', hi: 'गेंदा', kn: 'ಚೆಂಡು ಹೂವು', ta: 'சாமந்தி', te: 'బంతిపువ్వు', bn: 'গাঁদা', mr: 'झेंडू', gu: 'ગલગોટા', ml: 'ചെണ്ടുമല്ലി', or: 'ଗେଣ୍ଡୁ', pa: 'ਗੇਂਦਾ', as: 'নাৰ্জী', ur: 'گیندا', ne: 'सयपत्री' },
+  jasmine: { en: 'Jasmine', hi: 'चमेली / मोगरा', kn: 'ಮಲ್ಲಿಗೆ', ta: 'மல்லிகை', te: 'మల్లె', bn: 'জুঁই / বেলী', mr: 'मोगरा / चमेली', gu: 'મોગરો / ચમેલી', ml: 'മുല്ല', or: 'ମଲ୍ଲୀ', pa: 'ਚਮੇਲੀ', as: 'জুঁই', ur: 'چنبیلی', ne: 'चमेली' },
+  lentil: { en: 'Lentil (Masoor)', hi: 'मसूर दाल', kn: 'ಮಸೂರ್ ಬೇಳೆ', ta: 'மைசூர் பருப்பு', te: 'ఎర్ర కందిపప్పు', bn: 'মসুর ডাল', mr: 'मसूर', gu: 'મસૂર', ml: 'ചുവന്ന പരിപ്പ്', or: 'ମସୁର ଡାଲି', pa: 'ਮਸਰ', as: 'মচুৰ দাইল', ur: 'مسور دال', ne: 'मुसुरो' },
+  muskmelon: { en: 'Muskmelon', hi: 'खरबूजा', kn: 'ಕರಬೂಜ', ta: 'முலாம்பழம்', te: 'ఖర్బూజా', bn: 'খরমুজ', mr: 'खरबूज', gu: 'ટેટી', ml: 'ഷമാം', or: 'ଖରଭୁଜ', pa: 'ਖਰਬੂਜ਼ਾ', as: 'খৰমুজ', ur: 'خربوزہ', ne: 'खर्बुजा' },
 };
+
+// Map ISO language codes to legacy full language keys used in botanical-compact-index.json
+export const LANG_FULL_NAME_MAP: Record<AppLanguage, string> = {
+  en: 'english',
+  hi: 'hindi',
+  bn: 'bengali',
+  te: 'telugu',
+  mr: 'marathi',
+  ta: 'tamil',
+  ur: 'urdu',
+  gu: 'gujarati',
+  kn: 'kannada',
+  ml: 'malayalam',
+  or: 'odia',
+  pa: 'punjabi',
+  as: 'assamese',
+  mai: 'maithili',
+  sa: 'sanskrit',
+  kok: 'konkani',
+  ne: 'nepali',
+  sd: 'sindhi',
+  doi: 'dogri',
+  mni: 'manipuri',
+  brx: 'bodo',
+  sat: 'santali',
+  ks: 'kashmiri',
+};
+
+// Detect auto-generated fake placeholders like "Abyssinian Oat (हिन्दी)" or "Vanilla (वानस्पतिक प्रजाति)"
+const PLACEHOLDER_TAG_PATTERN =
+  /\((हिन्दी|हिंदी|বাংলা|తెలుగు|मराठी|தமிழ்|اردو|ગુજરાતી|ಕನ್ನಡ|മലയാളം|ଓଡ଼ିଆ|ਪੰਜਾਬੀ|অসমীয়া|मैथिली|संस्कृतम्|कोंकणी|नेपाली|سنڌي|डोगरी|মৈতৈলোন্|बर'|ᱥᱟᱱᱛᱟᱲᱤ|کٲشُر|वानस्पतिक प्रजाति|botanical species|english|hindi|kannada|tamil|telugu|bengali|marathi|gujarati|malayalam|odia|punjabi|assamese|urdu|maithili|sanskrit|konkani|nepali|sindhi|dogri|manipuri|bodo|santali|kashmiri)\)\s*$/i;
+
+export function isPlaceholderLocalName(val: string | undefined | null, englishCommonName?: string): boolean {
+  if (!val || typeof val !== 'string') return true;
+  const trimmed = val.trim();
+  if (!trimmed) return true;
+  if (PLACEHOLDER_TAG_PATTERN.test(trimmed)) return true;
+  if (englishCommonName) {
+    const cleanVal = trimmed.toLowerCase().replace(/\s+/g, ' ');
+    const cleanEn = englishCommonName.toLowerCase().trim().replace(/\s+/g, ' ');
+    if (cleanVal === cleanEn) return true;
+    // Reject if the string begins with the exact ASCII English name followed by a parenthetical tag
+    if (cleanEn.length >= 4 && cleanVal.startsWith(cleanEn + ' (')) return true;
+  }
+  return false;
+}
+
+export function sanitizeNativeLocalName(
+  val: string | undefined | null,
+  lang: AppLanguage,
+  englishCommonName?: string,
+): string | undefined {
+  if (!val || typeof val !== 'string') return undefined;
+  const trimmed = val.trim();
+  if (!trimmed) return undefined;
+  if (lang === 'en') return trimmed;
+  if (isPlaceholderLocalName(trimmed, englishCommonName)) return undefined;
+
+  // Strip trailing Latin transliteration in parentheses when the prefix already has native script:
+  // e.g. "टमाटर (Tamatar)" -> "टमाटर"
+  const stripped = trimmed.replace(/\s*\([A-Za-z0-9\s/,'-]+\)\s*$/, '').trim();
+  const candidate = stripped || trimmed;
+
+  // If the entire remaining string is still pure ASCII Latin letters and matches English, reject it
+  if (/^[A-Za-z0-9\s/,'().-]+$/.test(candidate)) {
+    return undefined;
+  }
+  return candidate;
+}
 
 // 2. Weather Condition Localizations
 export const WEATHER_CONDITION_LOCALIZATIONS: Record<string, Partial<Record<AppLanguage, string>>> = {
@@ -557,7 +705,7 @@ export function getLocalizedFarmingAdvisory(
     return {
       status: statusMap[lang] || statusMap.en!,
       advice: adviceMap[lang] || adviceMap.en!,
-      spraySafety: lang === 'hi' ? '❌ छिड़काव के लिए असुरक्षित' : lang === 'kn' ? '❌ ಸಿಂಪಡಣೆಗೆ ಸೂಕ್ತವಲ್ಲ' : '❌ Unfavorable for Spraying',
+      spraySafety: `❌ ${translateKey(lang, 'weather.sprayAvoid')}`,
     };
   }
 
@@ -595,7 +743,7 @@ export function getLocalizedFarmingAdvisory(
     return {
       status: statusMap[lang] || statusMap.en!,
       advice: adviceMap[lang] || adviceMap.en!,
-      spraySafety: lang === 'hi' ? '⚠️ केवल सुबह/शाम छिड़कें' : lang === 'kn' ? '⚠️ ಬೆಳಿಗ್ಗೆ/ಸಂಜೆ ಮಾತ್ರ ಸಿಂಪಡಿಸಿ' : '⚠️ Spray only early morning/late evening',
+      spraySafety: `⚠️ ${translateKey(lang, 'weather.sprayCaution')}`,
     };
   }
 
@@ -634,7 +782,7 @@ export function getLocalizedFarmingAdvisory(
   return {
     status: statusMap[lang] || statusMap.en!,
     advice: adviceMap[lang] || adviceMap.en!,
-    spraySafety: lang === 'hi' ? '✅ छिड़काव के लिए सुरक्षित' : lang === 'kn' ? '✅ ಸಿಂಪಡಣೆಗೆ ಸುರಕ್ಷಿತ' : '✅ Safe for Spraying',
+    spraySafety: `✅ ${translateKey(lang, 'weather.spraySafe')}`,
   };
 }
 
@@ -728,14 +876,41 @@ export function getLocalizedCropStage(stage: string, lang: AppLanguage): string 
   return stage;
 }
 
+// Pre-sort crop dictionary keys longest-first so "balsam apple" matches before "apple" and "abyssinian oat" before "oat"
+const SORTED_CROP_KEYS = Object.keys(CROP_NAME_LOCALIZATIONS).sort((a, b) => b.length - a.length);
+
 // 5. Get Localized Crop Record from Plant Database
 export function getLocalizedCropName(cropIdOrName: string, lang: AppLanguage): string {
+  if (!cropIdOrName) return '';
+  if (lang === 'en') return cropIdOrName;
   const norm = cropIdOrName.toLowerCase().trim();
 
-  // Check direct mapped catalog
-  for (const [key, map] of Object.entries(CROP_NAME_LOCALIZATIONS)) {
-    if (norm.includes(key) || key.includes(norm)) {
-      if (map[lang]) return map[lang]!;
+  // 1. Exact key match first
+  if (CROP_NAME_LOCALIZATIONS[norm]?.[lang]) {
+    return CROP_NAME_LOCALIZATIONS[norm][lang]!;
+  }
+
+  // 2. Strip parenthetical qualifier e.g. "Vanilla Orchid (Prismaticus)" -> "vanilla orchid"
+  const baseNorm = norm.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  if (baseNorm && CROP_NAME_LOCALIZATIONS[baseNorm]?.[lang]) {
+    return CROP_NAME_LOCALIZATIONS[baseNorm][lang]!;
+  }
+
+  // 3. Slash-split e.g. "Watermelon / Tarbooz" -> check "watermelon"
+  const slashParts = baseNorm.split('/').map((p) => p.trim()).filter(Boolean);
+  for (const part of slashParts) {
+    if (CROP_NAME_LOCALIZATIONS[part]?.[lang]) {
+      return CROP_NAME_LOCALIZATIONS[part][lang]!;
+    }
+  }
+
+  // 4. Word-boundary longest-first match (prevents "pineapple" matching "apple" or "balsam apple" matching "apple")
+  for (const key of SORTED_CROP_KEYS) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(`(^|[\\s/,-])${escaped}($|[\\s/,-])`, 'i');
+    if (regex.test(baseNorm)) {
+      const mapped = CROP_NAME_LOCALIZATIONS[key]?.[lang];
+      if (mapped) return mapped;
     }
   }
 
@@ -761,6 +936,103 @@ export const CATEGORY_LOCALIZATIONS: Record<string, Partial<Record<AppLanguage, 
   weed: { en: 'Weed', hi: 'खरपतवार (अवांछित घास)', kn: 'ಕಳೆ ಗಿಡ', bn: 'আগাছা', te: 'కలుపు మొక్క', ta: 'களைச் செடி', mr: 'तण (अनावश्यक गवत)', gu: 'નીંદણ', ml: 'കളച്ചെടി', or: 'ଅନାବନା ଘାସ', pa: 'ਨਦੀਨ', as: 'অপতৃণ / অপতৃণীয় বন', mai: 'घास-पात', sa: 'तृणम्', kok: 'तण', ne: 'झारपात', sd: 'نڪارہ گاهه', doi: 'फालतू घास', mni: 'অকোইবা ইরাবা', brx: 'गाज्रि हाग्रा', sat: 'ᱵᱟᱹᱲᱤᱡ ᱜᱷᱟᱸᱥ', ks: 'فالتوٗ گھاس', ur: 'جڑی بوٹیاں (گھاس پھوس)' },
 };
 
+const TAXONOMIC_CATEGORY_KEY_MAP: Record<string, string> = {
+  'cereals & grains': 'taxCat.cerealsGrains',
+  cereals: 'taxCat.cerealsGrains',
+  cereal: 'taxCat.cerealsGrains',
+  vegetables: 'taxCat.vegetables',
+  vegetable: 'taxCat.vegetables',
+  'fruits & nuts': 'taxCat.fruitsNuts',
+  fruits: 'taxCat.fruitsNuts',
+  fruit: 'taxCat.fruitsNuts',
+  'pulses & legumes': 'taxCat.pulsesLegumes',
+  pulses: 'taxCat.pulsesLegumes',
+  pulse: 'taxCat.pulsesLegumes',
+  oilseeds: 'taxCat.oilseeds',
+  'oilseeds & mustard': 'taxCat.oilseeds',
+  oilseed: 'taxCat.oilseeds',
+  'spices & condiments': 'taxCat.spicesCondiments',
+  spices: 'taxCat.spicesCondiments',
+  spice: 'taxCat.spicesCondiments',
+  'cash & fibre': 'taxCat.cashFibre',
+  'cash crops': 'taxCat.commercialCash',
+  'fiber crops': 'taxCat.cashFibre',
+  fiber: 'taxCat.cashFibre',
+  'medicinal & aromatic': 'taxCat.medicinalAromatic',
+  'medicinal plants': 'taxCat.medicinalPlants',
+  medicinal_documented: 'taxCat.medicinalPlants',
+  'plantation & cash': 'taxCat.plantationCash',
+  'commercial & plantation': 'taxCat.plantationCash',
+  'flowers & plantation': 'taxCat.flowersPlantation',
+  'plantation & forestry': 'taxCat.plantationForestry',
+  'ornamental plants': 'knowledge.ornamental',
+  ornamentals: 'knowledge.ornamental',
+  'tubers & roots': 'taxCat.tubersRoots',
+  'fodder & forage': 'taxCat.fodderForage',
+  'fodder crops': 'taxCat.fodderForage',
+  'forage crops': 'taxCat.fodderForage',
+  fodder: 'taxCat.fodderForage',
+  'forestry & trees': 'taxCat.forestryTrees',
+  'forestry & bamboo': 'taxCat.forestryTrees',
+  forestry: 'taxCat.forestryTrees',
+  'agricultural crops': 'knowledge.agriculturalCrop',
+  'agricultural crop': 'knowledge.agriculturalCrop',
+  'botanical flora': 'taxCat.botanicalFlora',
+  'botanical species': 'taxCat.botanicalFlora',
+  botanical_record: 'taxCat.botanicalFlora',
+  'commercial & cash': 'taxCat.commercialCash',
+  industrial: 'taxCat.commercialCash',
+  'other botanical': 'taxCat.otherBotanical',
+  other_botanical: 'taxCat.otherBotanical',
+};
+
+export function getLocalizedCropCategory(category: string, lang: AppLanguage): string {
+  if (!category) return '';
+  const norm = category.toLowerCase().trim();
+  const i18nKey = TAXONOMIC_CATEGORY_KEY_MAP[norm];
+  if (i18nKey) {
+    return translateKey(lang, i18nKey);
+  }
+  const simple = CATEGORY_LOCALIZATIONS[norm];
+  if (simple?.[lang]) return simple[lang]!;
+  return category;
+}
+
+export function getLocalizedCropStatus(status: string | undefined, category: string | undefined, lang: AppLanguage): string {
+  const norm = (status || '').toUpperCase().trim();
+  switch (norm) {
+    case 'CROP':
+      return translateKey(lang, 'knowledge.agriculturalCrop');
+    case 'MEDICINAL_DOCUMENTED_USE':
+      return translateKey(lang, 'knowledge.medicinalPlant');
+    case 'FOOD_PLANT':
+      return translateKey(lang, 'knowledge.foodPlant');
+    case 'HORTICULTURAL':
+      return translateKey(lang, 'knowledge.horticultural');
+    case 'ORNAMENTAL':
+      return translateKey(lang, 'knowledge.ornamental');
+    case 'FORESTRY':
+      return translateKey(lang, 'knowledge.forestry');
+    case 'FODDER':
+      return translateKey(lang, 'knowledge.fodder');
+    case 'MULTIPURPOSE':
+      return translateKey(lang, 'knowledge.multipurpose');
+    default:
+      if (category) return getLocalizedCropCategory(category, lang);
+      return translateKey(lang, 'knowledge.botanicalRecord');
+  }
+}
+
+export function getLocalizedTaxonomicRank(rankOrStatus: string | undefined, lang: AppLanguage): string {
+  if (!rankOrStatus) return translateKey(lang, 'knowledge.speciesRank');
+  const norm = rankOrStatus.toLowerCase().trim();
+  if (norm.includes('accepted')) return translateKey(lang, 'knowledge.acceptedTaxon');
+  if (norm.includes('synonym')) return translateKey(lang, 'knowledge.synonymTaxon');
+  if (norm === 'species') return translateKey(lang, 'knowledge.speciesRank');
+  if (norm === 'herbaceous') return translateKey(lang, 'knowledge.herbaceous');
+  return rankOrStatus;
+}
+
 export function getLocalizedCategory(category: string, lang: AppLanguage): string {
   if (!category) return category;
   const key = category.toLowerCase().trim();
@@ -768,7 +1040,7 @@ export function getLocalizedCategory(category: string, lang: AppLanguage): strin
   if (mapping && mapping[lang]) {
     return mapping[lang]!;
   }
-  return category;
+  return getLocalizedCropCategory(category, lang);
 }
 
 export function getLocalizedPlantName(
@@ -778,20 +1050,16 @@ export function getLocalizedPlantName(
   if (!plant) return '';
   if (lang === 'en') return plant.commonName;
 
-  // 1. Direct match in plant's localNames dictionary
-  if (plant.localNames && plant.localNames[lang]) {
-    return plant.localNames[lang];
+  // 1. Direct match in plant's localNames dictionary (ISO code or full language name), rejecting fake placeholders
+  if (plant.localNames) {
+    const fullKey = LANG_FULL_NAME_MAP[lang];
+    const rawCandidate = plant.localNames[lang] || (fullKey ? plant.localNames[fullKey] : undefined);
+    const cleaned = sanitizeNativeLocalName(rawCandidate, lang, plant.commonName);
+    if (cleaned) return cleaned;
   }
 
   // 2. Lookup in our master CROP_NAME_LOCALIZATIONS
-  const norm = plant.commonName.toLowerCase();
-  for (const [key, map] of Object.entries(CROP_NAME_LOCALIZATIONS)) {
-    if (norm.includes(key) || key.includes(norm)) {
-      if (map[lang]) return map[lang]!;
-    }
-  }
-
-  return plant.commonName;
+  return getLocalizedCropName(plant.commonName, lang);
 }
 
 /// 7. Localized Weather Condition Helper

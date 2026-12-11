@@ -45,8 +45,30 @@ export interface PriceRecord {
   unit: string;
   arrivalQuantityQuintals?: number;
   source: string;
-  sourceType: 'live_api' | 'official_record';
+  sourceType: 'live_api' | 'official_record' | 'historical_reference';
   lastUpdatedTimestamp: number;
+  distanceKm?: number;
+}
+
+export interface PriceHistoryPoint {
+  date: string;
+  label: string;
+  minPrice: number;
+  modalPrice: number;
+  maxPrice: number;
+}
+
+export interface PriceHistoryResponse {
+  crop: string;
+  marketId: string;
+  marketName: string;
+  district: string;
+  state: string;
+  unit: string;
+  days: number;
+  isLive: boolean;
+  dataLabel: string;
+  series: PriceHistoryPoint[];
 }
 
 export type BuyerVerificationStatus =

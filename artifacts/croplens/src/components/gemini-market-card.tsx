@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import {
-  Sparkles,
   TrendingUp,
   Scale,
   PackageCheck,
@@ -17,7 +16,7 @@ interface GeminiMarketCardProps {
 }
 
 export function GeminiMarketCard({ cropName, prices = [] }: GeminiMarketCardProps) {
-  const { language } = useI18n();
+  const { t, language } = useI18n();
   const { location } = useLocationService();
   const [advice, setAdvice] = useState<MarketSellingAdvice | null>(null);
   const [loading, setLoading] = useState(false);
@@ -76,116 +75,86 @@ export function GeminiMarketCard({ cropName, prices = [] }: GeminiMarketCardProp
   }, [cropName, language, location?.state, location?.district]);
 
   return (
-    <section className="card card-padding" style={{ marginTop: 14 }}>
-      <div className="card-head">
+    <section className="mt-4 rounded-2xl border border-[#DCE5DD] bg-white p-5 shadow-xs">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span className="eyebrow" style={{ color: 'hsl(var(--primary))' }}>
-              Gemini Market Intelligence
-            </span>
-            <span className="pill gold" style={{ fontSize: 10, padding: '2px 6px' }}>
-              Selling Strategy
-            </span>
-          </div>
-          <h2 className="card-title">Selling & Post-Harvest Advisory: {cropName}</h2>
+          <p className="text-xs font-semibold tracking-wider text-[#176B4D] uppercase">
+            {t('mkt.aiCardTitle')}
+          </p>
+          <h2 className="mt-0.5 text-lg font-bold text-[#14261E]">
+            {cropName}
+          </h2>
         </div>
         <button
           type="button"
-          className="ghost-button"
           onClick={() => loadAdvice(true)}
           disabled={loading}
-          style={{ height: 32, fontSize: 12 }}
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#DCE5DD] bg-[#F7F5ED] px-3 text-xs font-semibold text-[#1B3328] hover:bg-white disabled:opacity-50"
           data-testid="button-refresh-gemini-market"
         >
-          <RotateCcw size={13} className={loading ? 'spin' : ''} /> Refresh
+          <RotateCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {t('mkt.aiCardBtn')}
         </button>
       </div>
 
       {loading && !advice && (
-        <div style={{ padding: '16px 0' }}>
-          <div className="skeleton" style={{ height: 90, borderRadius: 10 }} />
-          <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-            Analyzing price spread and post-harvest economics for {cropName}…
-          </p>
+        <div className="mt-4 space-y-2">
+          <div className="h-24 w-full animate-pulse rounded-xl bg-[#F2F5F2]" />
+          <p className="text-xs text-[#556B60]">{t('mkt.aiAnalyzing')}</p>
         </div>
       )}
 
       {error && !advice && (
-        <div className="alert-card" style={{ marginTop: 8 }}>
-          <AlertCircle size={16} />
+        <div className="mt-3 flex items-center gap-2 rounded-xl border border-[#F2C6B8] bg-[#FFF5F2] p-3 text-xs text-[#992F1A]">
+          <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {advice && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 8 }}>
-          <div className="grid-2" style={{ gap: 10 }}>
-            {/* Price Trend Insight */}
-            <div
-              style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'hsl(var(--secondary) / 0.35)',
-                border: '1px solid hsl(var(--border))',
-              }}
-            >
-              <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, marginBottom: 4 }}>
-                <TrendingUp size={15} color="hsl(var(--primary))" /> Price Spread & Trend
+        <div className="mt-4 space-y-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="rounded-xl border border-[#E5ECE6] bg-[#FAFBF9] p-3.5">
+              <strong className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#14261E] uppercase">
+                <TrendingUp className="h-4 w-4 text-[#176B4D]" />
+                {t('mkt.aiCardPriceSpread')}
               </strong>
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, opacity: 0.9 }}>
-                {advice.priceTrendInsight}
-              </p>
+              <p className="text-sm leading-relaxed text-[#395146]">{advice.priceTrendInsight}</p>
             </div>
 
-            {/* Recommended Selling Strategy */}
-            <div
-              style={{
-                padding: '12px 14px',
-                borderRadius: 10,
-                background: 'hsl(142 40% 95% / 0.7)',
-                border: '1px solid hsl(142 40% 82%)',
-              }}
-            >
-              <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'hsl(142 60% 25%)', marginBottom: 4 }}>
-                <Scale size={15} /> Selling Strategy
+            <div className="rounded-xl border border-[#CFE4D8] bg-[#F4FAF6] p-3.5">
+              <strong className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#176B4D] uppercase">
+                <Scale className="h-4 w-4" />
+                {t('mkt.aiCardStrategy')}
               </strong>
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45, color: 'hsl(142 70% 18%)' }}>
-                {advice.sellingStrategy}
-              </p>
+              <p className="text-sm leading-relaxed text-[#1B3A2C]">{advice.sellingStrategy}</p>
             </div>
           </div>
 
-          {/* Post-Harvest Handling */}
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 10,
-              background: 'hsl(var(--card))',
-              border: '1px solid hsl(var(--border))',
-            }}
-          >
-            <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, marginBottom: 4 }}>
-              <PackageCheck size={15} color="hsl(var(--primary))" /> Post-Harvest Value Preservation:
+          <div className="rounded-xl border border-[#E5ECE6] bg-white p-3.5">
+            <strong className="mb-1 flex items-center gap-1.5 text-xs font-bold text-[#14261E] uppercase">
+              <PackageCheck className="h-4 w-4 text-[#176B4D]" />
+              {t('mkt.aiCardPostHarvest')}
             </strong>
-            <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, opacity: 0.88 }}>
-              {advice.postHarvestCare}
-            </p>
+            <p className="text-sm leading-relaxed text-[#395146]">{advice.postHarvestCare}</p>
           </div>
 
-          {/* Negotiation Tips */}
           {advice.negotiationTips.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {advice.negotiationTips.map((tip, i) => (
-                <span key={i} className="pill" style={{ fontSize: 12 }}>
-                  💡 {tip}
-                </span>
-              ))}
+            <div className="rounded-xl border border-[#E5ECE6] bg-[#FAFBF9] p-3.5">
+              <strong className="mb-1.5 block text-xs font-bold text-[#2A4237] uppercase">
+                {t('mkt.aiCardNegotiation')}
+              </strong>
+              <ul className="space-y-1 text-sm text-[#395146]">
+                {advice.negotiationTips.map((tip, i) => (
+                  <li key={i}>• {tip}</li>
+                ))}
+              </ul>
             </div>
           )}
 
-          <small className="muted" style={{ fontSize: 11, fontStyle: 'italic' }}>
-            {advice.disclaimer}
-          </small>
+          <p className="text-xs italic text-[#5E7469]">
+            {advice.disclaimer || t('mkt.aiCardDisclaimer')}
+          </p>
         </div>
       )}
     </section>

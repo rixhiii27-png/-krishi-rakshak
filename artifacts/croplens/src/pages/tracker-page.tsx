@@ -1,917 +1,942 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Sprout,
+  Bell,
+  Box,
   Calendar,
-  Edit3,
-  Check,
-  RotateCcw,
-  Clock,
-  Sparkles,
-  ChevronRight,
-  Leaf,
+  CloudCheck,
+  Compass,
   Droplets,
-  Zap,
+  FlaskConical,
+  IndianRupee,
+  LayoutDashboard,
+  Package,
+  Satellite,
   ShieldAlert,
-  Plus,
-  Trash2,
-  CheckCircle2,
-  Circle,
-  FileText,
-  History,
-  Info,
-  ArrowRight,
+  Sparkles,
+  Sprout,
+  TrendingUp,
 } from 'lucide-react';
-import { Link } from 'wouter';
 import { useI18n } from '@/components/i18n-context';
-import { getLocalizedCropName, translateAIResponse } from '@/lib/dynamic-translator';
+import { useFirebaseAuth } from '@/components/firebase-auth-context';
+import { useLocationService } from '@/components/location-context';
+import {
+  satelliteFirestore,
+  type SavedFarmField,
+  type SavedSatelliteObservation,
+} from '@/lib/satellite-firestore';
+import {
+  computeCropProgress,
+  computeSmartIrrigationAdvisory,
+  generateDynamicCropCalendar,
+  generateSmartFarmAlerts,
+} from '@/lib/smart-farm-agronomy';
+import { smartFarmStore } from '@/lib/smart-farm-store';
+import type {
+  AlertPreferences,
+  CropCalendarEntry,
+  CropObservation,
+  FarmActivityLog,
+  FarmAlertType,
+  FarmCrop,
+  FarmExpense,
+  FarmLayoutZone,
+  FarmProfile,
+  FarmResource,
+  IrrigationRecord,
+  SmartFarmPlanReport,
+  SmartFarmTab,
+  SoilReport,
+  YieldEstimateRecord,
+} from '@/lib/smart-farm-types';
+import { SmartFarmOverview } from '@/components/smart-farm/SmartFarmOverview';
+import { FarmPlannerModule } from '@/components/smart-farm/FarmPlannerModule';
+import { CropPlannerModule } from '@/components/smart-farm/CropPlannerModule';
+import { CropCalendarModule } from '@/components/smart-farm/CropCalendarModule';
+import { IrrigationModule } from '@/components/smart-farm/IrrigationModule';
+import { SoilNutrientModule } from '@/components/smart-farm/SoilNutrientModule';
+import { CropHealthModule } from '@/components/smart-farm/CropHealthModule';
+import { SatelliteWeatherHub } from '@/components/smart-farm/SatelliteWeatherHub';
+import { ResourcesModule } from '@/components/smart-farm/ResourcesModule';
+import { YieldProfitModule } from '@/components/smart-farm/YieldProfitModule';
+import { AlertsModule } from '@/components/smart-farm/AlertsModule';
+import { FarmLayoutVisualizer } from '@/components/smart-farm/FarmLayoutVisualizer';
+import { SmartFarmAssistant } from '@/components/smart-farm/SmartFarmAssistant';
 
 export interface FarmCropConfig {
   farmName: string;
   cropName: string;
-  plantingDate: string; // ISO format YYYY-MM-DD
+  plantingDate: string;
   totalDays: number;
   fieldArea: string;
 }
 
-export interface ActivityLogItem {
-  id: string;
-  date: string;
-  category: 'sowing' | 'irrigation' | 'fertilizer' | 'pest' | 'weeding' | 'harvest' | 'general';
-  title: string;
-  notes: string;
-  originalText?: string;
-  language?: string;
-  titleKey?: string;
-  notesKey?: string;
-  translations?: Partial<Record<string, { title?: string; notes?: string }>>;
-  metadata?: Record<string, any>;
-}
-
-export interface TaskItem {
-  id: string;
-  dueDate: string;
-  title: string;
-  completed: boolean;
-  priority: 'high' | 'medium' | 'low';
-  originalText?: string;
-  language?: string;
-  titleKey?: string;
-  dueDateKey?: string;
-  translations?: Partial<Record<string, string>>;
-  metadata?: Record<string, any>;
-}
-
-const PRESET_CROPS = [
-  { name: 'Wheat (Sharbati)', defaultDays: 120 },
-  { name: 'Paddy (Basmati)', defaultDays: 135 },
-  { name: 'Tomato (Hybrid)', defaultDays: 110 },
-  { name: 'Cotton (Bt Cotton)', defaultDays: 160 },
-  { name: 'Tur Dal (Pigeon Pea)', defaultDays: 150 },
-  { name: 'Mustard (Sarson)', defaultDays: 105 },
-];
-
-function getDefaultPlantingDate(daysAgo = 42): string {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  return d.toISOString().split('T')[0];
-}
-
-const DEFAULT_CONFIG: FarmCropConfig = {
-  farmName: 'Main Farm (East Field)',
-  cropName: 'Wheat (Sharbati)',
-  plantingDate: getDefaultPlantingDate(42),
-  totalDays: 120,
-  fieldArea: '3.5 Acres',
-};
-
-const INITIAL_ACTIVITIES: ActivityLogItem[] = [
-  {
-    id: '1',
-    date: getDefaultPlantingDate(42),
-    category: 'sowing',
-    title: 'Seed Sowing & Basal Fertilizer',
-    notes: 'Sowed high-yield Wheat seeds along with Single Super Phosphate (SSP) basal dose.',
-    titleKey: 'tracker.act1.title',
-    notesKey: 'tracker.act1.notes',
-    originalText: 'Seed Sowing & Basal Fertilizer',
-    language: 'en',
-  },
-  {
-    id: '2',
-    date: getDefaultPlantingDate(25),
-    category: 'irrigation',
-    title: 'Crown Root Irrigation',
-    notes: 'Applied 1st critical irrigation 21 days after sowing. Soil moisture optimal.',
-    titleKey: 'tracker.act2.title',
-    notesKey: 'tracker.act2.notes',
-    originalText: 'Crown Root Irrigation',
-    language: 'en',
-  },
-  {
-    id: '3',
-    date: getDefaultPlantingDate(12),
-    category: 'fertilizer',
-    title: 'Top Dressing Nitrogen (Urea)',
-    notes: 'Broadcasted 45kg/acre Urea prior to light rain.',
-    titleKey: 'tracker.act3.title',
-    notesKey: 'tracker.act3.notes',
-    originalText: 'Top Dressing Nitrogen (Urea)',
-    language: 'en',
-  },
-];
-
-const INITIAL_TASKS: TaskItem[] = [
-  {
-    id: 't1',
-    dueDate: 'In 3 days',
-    dueDateKey: 'tracker.dueIn3Days',
-    title: 'Inspect field for Aphid / Leaf Rust signs',
-    titleKey: 'tracker.task1.title',
-    completed: false,
-    priority: 'high',
-    originalText: 'Inspect field for Aphid / Leaf Rust signs',
-    language: 'en',
-  },
-  {
-    id: 't2',
-    dueDate: 'In 7 days',
-    dueDateKey: 'tracker.dueIn7Days',
-    title: '2nd Top-Dressing Potassium Feeding',
-    titleKey: 'tracker.task2.title',
-    completed: false,
-    priority: 'medium',
-    originalText: '2nd Top-Dressing Potassium Feeding',
-    language: 'en',
-  },
-  {
-    id: 't3',
-    dueDate: 'In 14 days',
-    dueDateKey: 'tracker.dueIn14Days',
-    title: 'Mid-stage Tillering Irrigation',
-    titleKey: 'tracker.task3.title',
-    completed: false,
-    priority: 'low',
-    originalText: 'Mid-stage Tillering Irrigation',
-    language: 'en',
-  },
+const TABS: Array<{
+  id: SmartFarmTab;
+  labelKey: string;
+  fallback: string;
+  icon: typeof LayoutDashboard;
+}> = [
+  { id: 'overview', labelKey: 'sf.tab.overview', fallback: 'My Farm', icon: LayoutDashboard },
+  { id: 'planner', labelKey: 'sf.tab.planner', fallback: 'Farm Planner', icon: Compass },
+  { id: 'crops', labelKey: 'sf.tab.crops', fallback: 'Crop Planner', icon: Sprout },
+  { id: 'irrigation', labelKey: 'sf.tab.irrigation', fallback: 'Smart Irrigation', icon: Droplets },
+  { id: 'soil', labelKey: 'sf.tab.soil', fallback: 'Soil & Nutrients', icon: FlaskConical },
+  { id: 'calendar', labelKey: 'sf.tab.calendar', fallback: 'Crop Calendar', icon: Calendar },
+  { id: 'health', labelKey: 'sf.tab.health', fallback: 'Crop Health', icon: ShieldAlert },
+  { id: 'satellite_weather', labelKey: 'sf.tab.satelliteWeather', fallback: 'Satellite & Weather', icon: Satellite },
+  { id: 'resources', labelKey: 'sf.tab.resources', fallback: 'Resources', icon: Package },
+  { id: 'yield', labelKey: 'sf.tab.yield', fallback: 'Yield Estimator', icon: TrendingUp },
+  { id: 'profit', labelKey: 'sf.tab.profit', fallback: 'Profit Analyzer', icon: IndianRupee },
+  { id: 'alerts', labelKey: 'sf.tab.alerts', fallback: 'Alerts', icon: Bell },
+  { id: 'farm3d', labelKey: 'sf.tab.farm3d', fallback: '3D Farm View', icon: Box },
+  { id: 'ai', labelKey: 'sf.tab.ai', fallback: 'Smart Farm AI', icon: Sparkles },
 ];
 
 export function TrackerPage() {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
+  const { user } = useFirebaseAuth();
+  const { location, weather, weatherLoading, refreshWeather } = useLocationService();
 
-  // Farm configuration state
-  const [config, setConfig] = useState<FarmCropConfig>(() => {
-    try {
-      const stored = localStorage.getItem('croplens-farm-tracker-data');
-      if (stored) {
-        return JSON.parse(stored) as FarmCropConfig;
+  const initial = useMemo(() => smartFarmStore.loadLocalSnapshot(), []);
+
+  const [activeTab, setActiveTab] = useState<SmartFarmTab>('overview');
+  const [profile, setProfile] = useState<FarmProfile>(initial.profile);
+  const [crops, setCrops] = useState<FarmCrop[]>(initial.crops);
+  const [activeCropId, setActiveCropId] = useState<string>(initial.crops[0]?.id || '');
+  const [calendar, setCalendar] = useState<CropCalendarEntry[]>(initial.calendar);
+  const [soilReports, setSoilReports] = useState<SoilReport[]>(initial.soilReports);
+  const [irrigationRecords, setIrrigationRecords] = useState<IrrigationRecord[]>(initial.irrigationRecords);
+  const [resources, setResources] = useState<FarmResource[]>(initial.resources);
+  const [expenses, setExpenses] = useState<FarmExpense[]>(initial.expenses);
+  const [observations, setObservations] = useState<CropObservation[]>(initial.observations);
+  const [yieldEstimates, setYieldEstimates] = useState<YieldEstimateRecord[]>(initial.yieldEstimates);
+  const [activities, setActivities] = useState<FarmActivityLog[]>(initial.activities);
+  const [alertPrefs, setAlertPrefs] = useState<AlertPreferences>(initial.alertPrefs);
+  const [lastPlan, setLastPlan] = useState<SmartFarmPlanReport | null>(initial.lastPlan);
+  const [dismissedAlerts, setDismissedAlerts] = useState<string[]>(initial.dismissedAlerts);
+
+  const [savedFields, setSavedFields] = useState<SavedFarmField[]>([]);
+  const [satelliteObs, setSatelliteObs] = useState<SavedSatelliteObservation[]>([]);
+  const [cloudSynced, setCloudSynced] = useState(false);
+
+  const activeCrop = useMemo(
+    () => crops.find((c) => c.id === activeCropId) || crops[0] || null,
+    [crops, activeCropId],
+  );
+
+  // Hydrate Smart Farming collections from Firestore when signed in
+  useEffect(() => {
+    let mounted = true;
+    if (!user?.uid) {
+      setCloudSynced(false);
+      return;
+    }
+    void smartFarmStore.hydrateFromFirestore().then((hydrated) => {
+      if (!mounted || !hydrated) return;
+      if (hydrated.profile) setProfile(hydrated.profile);
+      if (hydrated.crops && hydrated.crops.length > 0) {
+        setCrops(hydrated.crops);
+        setActiveCropId((prev) =>
+          hydrated.crops!.some((c) => c.id === prev) ? prev : hydrated.crops![0].id,
+        );
       }
-    } catch {
-      /* ignore */
-    }
-    return DEFAULT_CONFIG;
-  });
-
-  // Activity logs state
-  const [activities, setActivities] = useState<ActivityLogItem[]>(() => {
-    try {
-      const stored = localStorage.getItem('croplens-farm-activities');
-      if (stored) return JSON.parse(stored);
-    } catch {
-      /* ignore */
-    }
-    return INITIAL_ACTIVITIES;
-  });
-
-  // Tasks state
-  const [tasks, setTasks] = useState<TaskItem[]>(() => {
-    try {
-      const stored = localStorage.getItem('croplens-farm-tasks');
-      if (stored) return JSON.parse(stored);
-    } catch {
-      /* ignore */
-    }
-    return INITIAL_TASKS;
-  });
-
-  const [isEditing, setIsEditing] = useState(false);
-  const [editForm, setEditForm] = useState<FarmCropConfig>(config);
-
-  // New activity form modal/inline
-  const [showAddActivity, setShowAddActivity] = useState(false);
-  const [newActivity, setNewActivity] = useState<Omit<ActivityLogItem, 'id'>>({
-    date: new Date().toISOString().split('T')[0],
-    category: 'irrigation',
-    title: '',
-    notes: '',
-  });
-
-  // New task form
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-
-  // Persist config
-  useEffect(() => {
-    try {
-      localStorage.setItem('croplens-farm-tracker-data', JSON.stringify(config));
-    } catch {
-      /* ignore */
-    }
-  }, [config]);
-
-  // Persist activities
-  useEffect(() => {
-    try {
-      localStorage.setItem('croplens-farm-activities', JSON.stringify(activities));
-    } catch {
-      /* ignore */
-    }
-  }, [activities]);
-
-  // Persist tasks
-  useEffect(() => {
-    try {
-      localStorage.setItem('croplens-farm-tasks', JSON.stringify(tasks));
-    } catch {
-      /* ignore */
-    }
-  }, [tasks]);
-
-  // Calculations
-  const { daysSincePlanting, progressPercent, daysRemaining, stageInfo } = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const planted = new Date(config.plantingDate || getDefaultPlantingDate(42));
-    planted.setHours(0, 0, 0, 0);
-
-    const diffTime = today.getTime() - planted.getTime();
-    const days = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-    const total = Math.max(1, config.totalDays || 120);
-
-    const percent = Math.min(100, Math.round((days / total) * 100));
-    const remaining = Math.max(0, total - days);
-
-    let stage = t('tracker.germination') || 'Germination & Seedling';
-    let icon = '🌱';
-    let tip = t('tracker.tipGermination') || 'Keep soil consistently moist. Monitor for seedling damping-off and cutworms.';
-    let color = 'from-emerald-500 to-teal-500';
-
-    if (percent > 85) {
-      stage = t('tracker.harvestReady') || 'Maturity & Harvest Ready';
-      icon = '🌾';
-      tip = t('tracker.tipHarvest') || 'Check grain/fruit moisture. Stop irrigation 7-10 days before harvest to prevent rotting.';
-      color = 'from-amber-500 to-yellow-500';
-    } else if (percent > 60) {
-      stage = t('tracker.grainFilling') || 'Fruiting & Grain Filling';
-      icon = '🌽';
-      tip = t('tracker.tipGrainFilling') || 'Ensure sufficient Potassium (K) fertilization. Maintain light irrigation during hot dry spells.';
-      color = 'from-emerald-600 to-amber-500';
-    } else if (percent > 35) {
-      stage = t('tracker.flowering') || 'Flowering & Pollination';
-      icon = '🌸';
-      tip = t('tracker.tipFlowering') || 'Avoid pesticide spraying during peak morning bee foraging hours. Monitor for flower drop.';
-      color = 'from-teal-500 to-emerald-600';
-    } else if (percent > 15) {
-      stage = t('tracker.vegetative') || 'Vegetative & Tillering';
-      icon = '🌿';
-      tip = t('tracker.tipVegetative') || 'Apply top-dressing Nitrogen (Urea) and inspect leaves for early aphid or caterpillar infestation.';
-      color = 'from-emerald-500 to-emerald-600';
-    }
-
-    return {
-      daysSincePlanting: days,
-      progressPercent: percent,
-      daysRemaining: remaining,
-      stageInfo: { stage, icon, tip, color },
+      if (hydrated.calendar) setCalendar(hydrated.calendar);
+      if (hydrated.soilReports) setSoilReports(hydrated.soilReports);
+      if (hydrated.irrigationRecords) setIrrigationRecords(hydrated.irrigationRecords);
+      if (hydrated.resources) setResources(hydrated.resources);
+      if (hydrated.expenses) setExpenses(hydrated.expenses);
+      if (hydrated.observations) setObservations(hydrated.observations);
+      if (hydrated.yieldEstimates) setYieldEstimates(hydrated.yieldEstimates);
+      if (hydrated.activities) setActivities(hydrated.activities);
+      setCloudSynced(true);
+    });
+    return () => {
+      mounted = false;
     };
-  }, [config, t]);
+  }, [user?.uid]);
 
-  // Dynamic automatic translation of custom tasks when user switches language
+  // Load saved satellite fields & recent observations (reusing Satellite Monitoring module directly)
   useEffect(() => {
-    if (language === 'en') return;
-
-    // Check custom tasks
-    tasks.forEach(async (task) => {
-      if (task.translations && task.translations[language]) return;
-      if (task.titleKey) return;
-      const textToTranslate = task.originalText || task.title;
-      if (!textToTranslate) return;
+    let mounted = true;
+    void (async () => {
       try {
-        const translated = await translateAIResponse(textToTranslate, language, 'Crop farming task title');
-        if (translated && translated !== textToTranslate) {
-          setTasks((prev) =>
-            prev.map((t) =>
-              t.id === task.id
-                ? { ...t, translations: { ...(t.translations || {}), [language]: translated } }
-                : t
-            )
+        const fields = await satelliteFirestore.listSavedFields(user?.uid);
+        if (!mounted) return;
+        setSavedFields(fields);
+        if (fields.length > 0) {
+          const allObsArrays = await Promise.all(
+            fields.slice(0, 4).map((f) => satelliteFirestore.listFieldObservations(user?.uid, f.id)),
           );
+          if (!mounted) return;
+          const merged = allObsArrays
+            .flat()
+            .sort((a, b) => Date.parse(b.observationDate || b.createdAt) - Date.parse(a.observationDate || a.createdAt));
+          setSatelliteObs(merged);
+        } else {
+          setSatelliteObs([]);
         }
-      } catch (err) {
-        console.warn('Could not auto-translate task:', err);
+      } catch {
+        // Non-fatal fallback
       }
-    });
-
-    // Check custom activities
-    activities.forEach(async (act) => {
-      if (act.translations && act.translations[language]?.title) return;
-      if (act.titleKey) return;
-      const textToTranslate = act.originalText || act.title;
-      if (!textToTranslate) return;
-      try {
-        const translatedTitle = await translateAIResponse(textToTranslate, language, 'Crop activity title');
-        const translatedNotes = act.notes ? await translateAIResponse(act.notes, language, 'Crop activity notes') : '';
-        if (translatedTitle && translatedTitle !== textToTranslate) {
-          setActivities((prev) =>
-            prev.map((a) =>
-              a.id === act.id
-                ? {
-                    ...a,
-                    translations: {
-                      ...(a.translations || {}),
-                      [language]: { title: translatedTitle, notes: translatedNotes || a.notes },
-                    },
-                  }
-                : a
-            )
-          );
-        }
-      } catch (err) {
-        console.warn('Could not auto-translate activity:', err);
-      }
-    });
-  }, [language, tasks, activities]);
-
-  const handleSaveEdit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setConfig(editForm);
-    setIsEditing(false);
-  };
-
-  const handleReset = () => {
-    const def = DEFAULT_CONFIG;
-    setConfig(def);
-    setEditForm(def);
-    setIsEditing(false);
-  };
-
-  const handleAddActivitySubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newActivity.title.trim()) return;
-    const item: ActivityLogItem = {
-      id: Date.now().toString(),
-      ...newActivity,
-      originalText: newActivity.title.trim(),
-      language,
-      translations: {
-        [language]: {
-          title: newActivity.title.trim(),
-          notes: newActivity.notes,
-        },
-      },
+    })();
+    return () => {
+      mounted = false;
     };
-    setActivities([item, ...activities]);
-    setNewActivity({
-      date: new Date().toISOString().split('T')[0],
-      category: 'irrigation',
-      title: '',
-      notes: '',
-    });
-    setShowAddActivity(false);
-  };
+  }, [user?.uid]);
 
-  const handleDeleteActivity = (id: string) => {
-    try {
-      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        if (!window.confirm(t('common.confirmDelete') || 'Are you sure you want to delete this item?')) {
-          return;
-        }
-      }
-    } catch {
-      // In restricted iframe environments where confirm is blocked
+  // Keep HomeTrackerSummary legacy widget synced with active farm & crop
+  useEffect(() => {
+    if (activeCrop) {
+      smartFarmStore.syncLegacyHomeTracker(profile, activeCrop);
     }
-    setActivities((prev) => prev.filter((a) => a.id !== id));
-  };
+  }, [profile, activeCrop]);
 
-  const handleToggleTask = (id: string) => {
-    setTasks(
-      tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)),
+  const latestSatellite = satelliteObs[0] || null;
+
+  const latestLoggedMoisture = useMemo(() => {
+    const rec = irrigationRecords.find(
+      (r) => (!activeCrop || r.farmCropId === activeCrop.id) && typeof r.soilMoistureReading === 'number',
     );
-  };
+    return rec?.soilMoistureReading ?? null;
+  }, [irrigationRecords, activeCrop]);
 
-  const handleAddTask = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTaskTitle.trim()) return;
-    const item: TaskItem = {
-      id: Date.now().toString(),
-      title: newTaskTitle.trim(),
-      dueDate: t('tracker.dueIn3Days') || 'In 3 days',
-      dueDateKey: 'tracker.dueIn3Days',
-      completed: false,
-      priority: 'medium',
-      originalText: newTaskTitle.trim(),
-      language,
-      translations: {
-        [language]: newTaskTitle.trim(),
+  const irrigationAdvisory = useMemo(
+    () =>
+      computeSmartIrrigationAdvisory({
+        crop: activeCrop,
+        areaAcres: activeCrop?.areaAcres || profile.areaAcres,
+        soilType: profile.soilType,
+        method: profile.irrigationType,
+        weather,
+        latestSoilMoistureSensor: latestLoggedMoisture,
+        lastIrrigationDate:
+          irrigationRecords.find((r) => !activeCrop || r.farmCropId === activeCrop.id)?.date || null,
+      }),
+    [activeCrop, profile, weather, latestLoggedMoisture, irrigationRecords],
+  );
+
+  const activeAlerts = useMemo(() => {
+    const all = generateSmartFarmAlerts({
+      prefs: alertPrefs,
+      activeCrop,
+      calendarEntries: calendar,
+      weather,
+      irrigationAdvisory,
+      soilReports,
+      resources,
+      observations,
+      satelliteObs,
+      profile,
+    });
+    return all.filter((a) => !dismissedAlerts.includes(a.id));
+  }, [
+    alertPrefs,
+    activeCrop,
+    calendar,
+    weather,
+    irrigationAdvisory,
+    soilReports,
+    resources,
+    observations,
+    satelliteObs,
+    profile,
+    dismissedAlerts,
+  ]);
+
+  // Grounded context snapshot for Krishi Smart Farm AI (Module 15)
+  const farmContextForAI = useMemo(() => {
+    const prog = activeCrop ? computeCropProgress(activeCrop) : null;
+    const totalExp = expenses
+      .filter((e) => !activeCrop || e.farmCropId === activeCrop.id)
+      .reduce((acc, e) => acc + (Number(e.amountInr) || 0), 0);
+    return {
+      farmProfile: {
+        farmName: profile.farmName,
+        location: [profile.locationName, profile.district, profile.state].filter(Boolean).join(', ') || location?.formattedAddress || 'Not specified',
+        areaAcres: profile.areaAcres,
+        soilType: profile.soilType,
+        waterAvailability: profile.waterAvailability,
+        irrigationType: profile.irrigationType,
+        farmingMethod: profile.farmingMethod,
+        previousCrop: profile.previousCrop,
       },
-      metadata: {
-        createdAt: Date.now(),
+      activeCrop: activeCrop
+        ? {
+            cropName: activeCrop.cropName,
+            scientificName: activeCrop.scientificName,
+            areaAcres: activeCrop.areaAcres,
+            sowingDate: activeCrop.sowingDate,
+            durationDays: activeCrop.durationDays,
+            stage: prog?.stageLabel,
+            daysSinceSowing: prog?.daysSinceSowing,
+            daysRemaining: prog?.daysRemaining,
+          }
+        : null,
+      latestSoilReport: soilReports[0]
+        ? {
+            sampleDate: soilReports[0].sampleDate,
+            ph: soilReports[0].ph ?? 'Not measured',
+            ec: soilReports[0].ec ?? 'Not measured',
+            organicCarbon: soilReports[0].organicCarbon ?? 'Not measured',
+            nitrogen: soilReports[0].nitrogen ?? 'Not measured',
+            phosphorus: soilReports[0].phosphorus ?? 'Not measured',
+            potassium: soilReports[0].potassium ?? 'Not measured',
+            moisturePercent: soilReports[0].moisturePercent ?? 'Not measured',
+          }
+        : 'No soil lab report entered',
+      liveWeather: weather
+        ? {
+            source: 'Open-Meteo forecast',
+            temperatureC: Math.round(weather.current.temperature),
+            humidityPercent: Math.round(weather.current.humidity),
+            windKmh: Math.round(weather.current.windSpeed),
+            next3DayRainMm: irrigationAdvisory.rainExpected3DaysMm,
+          }
+        : 'Not available',
+      irrigationAdvisory: {
+        mode: irrigationAdvisory.dataSourceMode,
+        recommendation: irrigationAdvisory.summaryTitle,
+        nextDate: irrigationAdvisory.nextSuggestedDate,
+        estimatedLitersTotal: irrigationAdvisory.totalEstimatedLiters,
       },
+      latestSatelliteObservation: latestSatellite
+        ? {
+            date: latestSatellite.observationDate,
+            meanNDVI: latestSatellite.meanNDVI,
+            meanNDMI: latestSatellite.meanNDMI,
+            stressAreaPercent: latestSatellite.stressAreaPercentage,
+            healthLabel: latestSatellite.healthLabel,
+          }
+        : 'No Sentinel-2 observation recorded',
+      unresolvedHealthObservations: observations
+        .filter((o) => o.status !== 'resolved')
+        .slice(0, 3)
+        .map((o) => ({ date: o.date, crop: o.cropName, symptoms: o.symptoms, severity: o.severity })),
+      lowStockResources: resources
+        .filter((r) => r.quantity <= r.lowStockThreshold)
+        .map((r) => `${r.name}: ${r.quantity} ${r.unit}`),
+      loggedExpensesInr: totalExp,
     };
-    setTasks([item, ...tasks]);
-    setNewTaskTitle('');
-  };
+  }, [
+    profile,
+    location,
+    activeCrop,
+    soilReports,
+    weather,
+    irrigationAdvisory,
+    latestSatellite,
+    observations,
+    resources,
+    expenses,
+  ]);
 
-  const handleDeleteTask = (id: string) => {
-    try {
-      if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
-        if (!window.confirm(t('common.confirmDelete') || 'Are you sure you want to delete this item?')) {
-          return;
-        }
+  // Mutations
+  const uid = user?.uid || 'local_farmer';
+
+  const handleSaveProfile = useCallback(async (next: FarmProfile) => {
+    const saved = await smartFarmStore.saveProfile(next);
+    setProfile(saved);
+  }, []);
+
+  const handleSavePlan = useCallback((plan: SmartFarmPlanReport) => {
+    setLastPlan(plan);
+    smartFarmStore.saveLocalOnly('lastPlan', plan);
+  }, []);
+
+  const handleAddCrop = useCallback(
+    async (input: {
+      cropName: string;
+      scientificName?: string;
+      variety?: string;
+      category?: string;
+      areaAcres?: number;
+      sowingDate?: string;
+      durationDays?: number;
+      season?: string;
+    }) => {
+      const now = new Date().toISOString();
+      const newCrop: FarmCrop = {
+        id: `crop_${Date.now()}`,
+        userId: uid,
+        farmProfileId: profile.id,
+        cropName: input.cropName.slice(0, 140),
+        scientificName: input.scientificName,
+        variety: input.variety,
+        category: input.category || 'Agricultural Crop',
+        areaAcres: input.areaAcres || Math.max(0.5, Number((profile.areaAcres / 2).toFixed(1))),
+        sowingDate: input.sowingDate || new Date().toISOString().split('T')[0],
+        durationDays: input.durationDays || 115,
+        season: input.season || 'Current Season',
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      };
+      const nextCrops = [newCrop, ...crops];
+      setCrops(nextCrops);
+      setActiveCropId(newCrop.id);
+      await smartFarmStore.saveDoc('farm_crops', 'crops', nextCrops, newCrop);
+
+      // Generate dynamic 11-stage crop calendar immediately
+      const stages = generateDynamicCropCalendar(newCrop, uid);
+      const nextCal = [...stages, ...calendar];
+      setCalendar(nextCal);
+      smartFarmStore.saveLocalOnly('calendar', nextCal);
+      if (user?.uid) {
+        await Promise.all(
+          stages.map((st) => smartFarmStore.saveDoc('crop_calendars', 'calendar', nextCal, st)),
+        );
       }
-    } catch {
-      // In restricted iframe environments where confirm is blocked
-    }
-    setTasks((prev) => prev.filter((t) => t.id !== id));
-  };
+    },
+    [uid, profile.id, profile.areaAcres, crops, calendar, user?.uid],
+  );
 
-  const getActivityTitle = (act: ActivityLogItem): string => {
-    if (act.titleKey && t(act.titleKey) && t(act.titleKey) !== act.titleKey) return t(act.titleKey);
-    if (act.id === '1' || act.title.includes('Seed Sowing') || act.originalText?.includes('Seed Sowing')) return t('tracker.act1.title') || act.title;
-    if (act.id === '2' || act.title.includes('Crown Root') || act.originalText?.includes('Crown Root')) return t('tracker.act2.title') || act.title;
-    if (act.id === '3' || act.title.includes('Top Dressing') || act.title.includes('Nitrogen') || act.originalText?.includes('Nitrogen')) return t('tracker.act3.title') || act.title;
-    if (act.translations && act.translations[language]?.title) return act.translations[language].title!;
-    return act.title;
-  };
+  const handleDeleteCrop = useCallback(
+    async (cropId: string) => {
+      const remaining = crops.filter((c) => c.id !== cropId);
+      setCrops(remaining);
+      if (activeCropId === cropId) {
+        setActiveCropId(remaining[0]?.id || '');
+      }
+      await smartFarmStore.removeDoc('farm_crops', 'crops', remaining, cropId);
+    },
+    [crops, activeCropId],
+  );
 
-  const getActivityNotes = (act: ActivityLogItem): string => {
-    if (act.notesKey && t(act.notesKey) && t(act.notesKey) !== act.notesKey) return t(act.notesKey);
-    if (act.id === '1' || act.notes?.includes('Single Super Phosphate') || act.originalText?.includes('SSP')) return t('tracker.act1.notes') || act.notes;
-    if (act.id === '2' || act.notes?.includes('21 days') || act.notes?.includes('critical irrigation')) return t('tracker.act2.notes') || act.notes;
-    if (act.id === '3' || act.notes?.includes('45kg/acre Urea') || act.notes?.includes('Urea prior')) return t('tracker.act3.notes') || act.notes;
-    if (act.translations && act.translations[language]?.notes) return act.translations[language].notes!;
-    return act.notes;
-  };
+  const handleToggleCalendarComplete = useCallback(
+    async (entry: CropCalendarEntry) => {
+      const updated: CropCalendarEntry = {
+        ...entry,
+        completed: !entry.completed,
+        completedAt: !entry.completed ? new Date().toISOString() : undefined,
+      };
+      const next = calendar.map((c) => (c.id === entry.id ? updated : c));
+      setCalendar(next);
+      await smartFarmStore.saveDoc('crop_calendars', 'calendar', next, updated);
+    },
+    [calendar],
+  );
 
-  const getTaskTitle = (task: TaskItem): string => {
-    if (task.titleKey && t(task.titleKey) && t(task.titleKey) !== task.titleKey) return t(task.titleKey);
-    if (task.id === 't1' || task.title.includes('Aphid') || task.title.includes('Leaf Rust') || task.originalText?.includes('Aphid')) return t('tracker.task1.title') || task.title;
-    if (task.id === 't2' || task.title.includes('Potassium') || task.title.includes('Top-Dressing') || task.originalText?.includes('Potassium')) return t('tracker.task2.title') || task.title;
-    if (task.id === 't3' || task.title.includes('Tillering') || task.originalText?.includes('Tillering')) return t('tracker.task3.title') || task.title;
-    if (task.translations && task.translations[language]) return task.translations[language]!;
-    return task.title;
-  };
+  const handleToggleCalendarReminder = useCallback(
+    async (entry: CropCalendarEntry) => {
+      const updated: CropCalendarEntry = { ...entry, reminderEnabled: !entry.reminderEnabled };
+      const next = calendar.map((c) => (c.id === entry.id ? updated : c));
+      setCalendar(next);
+      await smartFarmStore.saveDoc('crop_calendars', 'calendar', next, updated);
+    },
+    [calendar],
+  );
 
-  const getTaskDueDate = (task: TaskItem): string => {
-    if (task.dueDateKey && t(task.dueDateKey) && t(task.dueDateKey) !== task.dueDateKey) return t(task.dueDateKey);
-    if (task.dueDate.includes('3')) return t('tracker.dueIn3Days') || task.dueDate;
-    if (task.dueDate.includes('7')) return t('tracker.dueIn7Days') || task.dueDate;
-    if (task.dueDate.includes('14')) return t('tracker.dueIn14Days') || task.dueDate;
-    return task.dueDate;
-  };
+  const handleAddCustomCalendarEntry = useCallback(
+    async (input: { farmCropId: string; title: string; description: string; dueDate: string }) => {
+      const targetCrop = crops.find((c) => c.id === input.farmCropId);
+      const diff = targetCrop
+        ? Math.round(
+            (new Date(`${input.dueDate}T00:00:00`).getTime() -
+              new Date(`${targetCrop.sowingDate}T00:00:00`).getTime()) /
+              (1000 * 60 * 60 * 24),
+          )
+        : 0;
+      const item: CropCalendarEntry = {
+        id: `cal_custom_${Date.now()}`,
+        userId: uid,
+        farmCropId: input.farmCropId,
+        stageKey: 'custom',
+        title: input.title,
+        description: input.description,
+        dueDate: input.dueDate,
+        dayOffset: Number.isFinite(diff) ? diff : 0,
+        completed: false,
+        isCustom: true,
+        reminderEnabled: true,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [...calendar, item];
+      setCalendar(next);
+      await smartFarmStore.saveDoc('crop_calendars', 'calendar', next, item);
+    },
+    [crops, uid, calendar],
+  );
 
-  const displayedFarmName = config.farmName === 'Main Farm (East Field)' ? (t('tracker.defaultFarmName') || config.farmName) : config.farmName;
-  const displayedCropName = getLocalizedCropName(config.cropName, language);
+  const handleDeleteCalendarEntry = useCallback(
+    async (entryId: string) => {
+      const remaining = calendar.filter((c) => c.id !== entryId);
+      setCalendar(remaining);
+      await smartFarmStore.removeDoc('crop_calendars', 'calendar', remaining, entryId);
+    },
+    [calendar],
+  );
+
+  const handleRegenerateCalendar = useCallback(
+    async (crop: FarmCrop) => {
+      const others = calendar.filter((c) => c.farmCropId !== crop.id || c.isCustom);
+      const fresh = generateDynamicCropCalendar(crop, uid);
+      const next = [...fresh, ...others];
+      setCalendar(next);
+      smartFarmStore.saveLocalOnly('calendar', next);
+      if (user?.uid) {
+        await Promise.all(
+          fresh.map((st) => smartFarmStore.saveDoc('crop_calendars', 'calendar', next, st)),
+        );
+      }
+    },
+    [calendar, uid, user?.uid],
+  );
+
+  const handleLogActivity = useCallback(
+    async (input: {
+      farmCropId: string;
+      date: string;
+      category: string;
+      title: string;
+      notes: string;
+    }) => {
+      const item: FarmActivityLog = {
+        id: `act_${Date.now()}`,
+        userId: uid,
+        ...input,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [item, ...activities];
+      setActivities(next);
+      await smartFarmStore.saveDoc('farm_activity_logs', 'activities', next, item);
+    },
+    [uid, activities],
+  );
+
+  const handleAddIrrigation = useCallback(
+    async (input: {
+      farmCropId: string;
+      date: string;
+      method: 'drip' | 'sprinkler' | 'surface' | 'manual';
+      durationMinutes: number;
+      estimatedLiters: number;
+      soilMoistureReading?: number;
+      notes: string;
+    }) => {
+      const item: IrrigationRecord = {
+        id: `irr_${Date.now()}`,
+        userId: uid,
+        ...input,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [item, ...irrigationRecords].sort((a, b) => b.date.localeCompare(a.date));
+      setIrrigationRecords(next);
+      await smartFarmStore.saveDoc('irrigation_records', 'irrigation', next, item);
+    },
+    [uid, irrigationRecords],
+  );
+
+  const handleDeleteIrrigation = useCallback(
+    async (id: string) => {
+      const remaining = irrigationRecords.filter((r) => r.id !== id);
+      setIrrigationRecords(remaining);
+      await smartFarmStore.removeDoc('irrigation_records', 'irrigation', remaining, id);
+    },
+    [irrigationRecords],
+  );
+
+  const handleSaveSoilReport = useCallback(
+    async (input: Omit<SoilReport, 'id' | 'userId' | 'createdAt'>) => {
+      const item: SoilReport = {
+        id: `soil_${Date.now()}`,
+        userId: uid,
+        ...input,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [item, ...soilReports].sort((a, b) => b.sampleDate.localeCompare(a.sampleDate));
+      setSoilReports(next);
+      await smartFarmStore.saveDoc('soil_reports', 'soil', next, item);
+    },
+    [uid, soilReports],
+  );
+
+  const handleDeleteSoilReport = useCallback(
+    async (id: string) => {
+      const remaining = soilReports.filter((r) => r.id !== id);
+      setSoilReports(remaining);
+      await smartFarmStore.removeDoc('soil_reports', 'soil', remaining, id);
+    },
+    [soilReports],
+  );
+
+  const handleAddObservation = useCallback(
+    async (input: Omit<CropObservation, 'id' | 'userId' | 'createdAt'>) => {
+      const item: CropObservation = {
+        id: `obs_${Date.now()}`,
+        userId: uid,
+        ...input,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [item, ...observations];
+      setObservations(next);
+      // Keep local photoDataUrl on device only so Firestore docs stay lightweight & compliant
+      await smartFarmStore.saveDoc('crop_observations', 'observations', next, item, ['photoDataUrl']);
+    },
+    [uid, observations],
+  );
+
+  const handleUpdateObservationStatus = useCallback(
+    async (obs: CropObservation, status: CropObservation['status']) => {
+      const updated: CropObservation = { ...obs, status };
+      const next = observations.map((o) => (o.id === obs.id ? updated : o));
+      setObservations(next);
+      await smartFarmStore.saveDoc('crop_observations', 'observations', next, updated, ['photoDataUrl']);
+    },
+    [observations],
+  );
+
+  const handleDeleteObservation = useCallback(
+    async (id: string) => {
+      const remaining = observations.filter((o) => o.id !== id);
+      setObservations(remaining);
+      await smartFarmStore.removeDoc('crop_observations', 'observations', remaining, id);
+    },
+    [observations],
+  );
+
+  const handleSaveResource = useCallback(
+    async (item: Omit<FarmResource, 'id' | 'userId' | 'createdAt' | 'updatedAt'>) => {
+      const now = new Date().toISOString();
+      const rec: FarmResource = {
+        id: `res_${Date.now()}`,
+        userId: uid,
+        ...item,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const next = [rec, ...resources];
+      setResources(next);
+      await smartFarmStore.saveDoc('farm_resources', 'resources', next, rec);
+    },
+    [uid, resources],
+  );
+
+  const handleUpdateResourceQuantity = useCallback(
+    async (res: FarmResource, delta: number) => {
+      const updated: FarmResource = {
+        ...res,
+        quantity: Math.max(0, Number((res.quantity + delta).toFixed(2))),
+        updatedAt: new Date().toISOString(),
+      };
+      const next = resources.map((r) => (r.id === res.id ? updated : r));
+      setResources(next);
+      await smartFarmStore.saveDoc('farm_resources', 'resources', next, updated);
+    },
+    [resources],
+  );
+
+  const handleDeleteResource = useCallback(
+    async (id: string) => {
+      const remaining = resources.filter((r) => r.id !== id);
+      setResources(remaining);
+      await smartFarmStore.removeDoc('farm_resources', 'resources', remaining, id);
+    },
+    [resources],
+  );
+
+  const handleSaveYieldEstimate = useCallback(
+    async (rec: Omit<YieldEstimateRecord, 'id' | 'userId' | 'createdAt'>) => {
+      const item: YieldEstimateRecord = {
+        id: `yld_${Date.now()}`,
+        userId: uid,
+        ...rec,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [item, ...yieldEstimates];
+      setYieldEstimates(next);
+      await smartFarmStore.saveDoc('yield_estimates', 'yields', next, item);
+    },
+    [uid, yieldEstimates],
+  );
+
+  const handleAddExpense = useCallback(
+    async (exp: Omit<FarmExpense, 'id' | 'userId' | 'createdAt'>) => {
+      const item: FarmExpense = {
+        id: `exp_${Date.now()}`,
+        userId: uid,
+        ...exp,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [item, ...expenses].sort((a, b) => b.date.localeCompare(a.date));
+      setExpenses(next);
+      await smartFarmStore.saveDoc('farm_expenses', 'expenses', next, item);
+    },
+    [uid, expenses],
+  );
+
+  const handleDeleteExpense = useCallback(
+    async (id: string) => {
+      const remaining = expenses.filter((e) => e.id !== id);
+      setExpenses(remaining);
+      await smartFarmStore.removeDoc('farm_expenses', 'expenses', remaining, id);
+    },
+    [expenses],
+  );
+
+  const handleToggleAlertPref = useCallback(
+    (key: FarmAlertType) => {
+      const next = { ...alertPrefs, [key]: !alertPrefs[key] };
+      setAlertPrefs(next);
+      smartFarmStore.saveLocalOnly('alertPrefs', next);
+    },
+    [alertPrefs],
+  );
+
+  const handleDismissAlert = useCallback(
+    (id: string) => {
+      const next = Array.from(new Set([...dismissedAlerts, id]));
+      setDismissedAlerts(next);
+      smartFarmStore.saveLocalOnly('dismissedAlerts', next);
+    },
+    [dismissedAlerts],
+  );
+
+  const handleRestoreDismissedAlerts = useCallback(() => {
+    setDismissedAlerts([]);
+    smartFarmStore.saveLocalOnly('dismissedAlerts', []);
+  }, []);
+
+  const handleUpdateZones = useCallback(
+    async (zones: FarmLayoutZone[]) => {
+      const saved = await smartFarmStore.saveProfile({ ...profile, layoutZones: zones });
+      setProfile(saved);
+    },
+    [profile],
+  );
 
   return (
-    <div className="page-wrap space-y-5" data-testid="tracker-page">
-      {/* Header Breadcrumb & Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gradient-to-r from-emerald-900/40 via-teal-900/20 to-slate-900/40 border border-emerald-500/20 rounded-2xl p-5 shadow-sm">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tracking-wider uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-              {displayedFarmName}
-            </span>
-            <span className="text-xs text-muted-foreground">• {config.fieldArea}</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight flex items-center gap-2.5">
-            <Sprout className="text-emerald-500" size={28} />
-            <span>{displayedCropName} {t('tracker.title')}</span>
+    <div className="page-wrap space-y-5 pb-16">
+      {/* Top Smart Farming Intelligence Header */}
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+            {t('sf.eyebrow' as never) || 'KRISHI RAKSHAK 2.0 · SMART FARMING INTELLIGENCE'}
+          </span>
+          <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-stone-900 sm:text-3xl">
+            {t('sf.title' as never) || 'Smart Farming Command Center'}
           </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground">
-            {t('tracker.subtitle')}
+          <p className="mt-1 text-sm text-stone-600">
+            {t('sf.subtitle' as never) ||
+              'Plan crops, schedule weather-linked irrigation, analyze soil tests, track costs, and monitor field health.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="px-3.5 py-2 rounded-xl text-xs font-bold text-foreground bg-card border border-border/70 hover:bg-accent/50 flex items-center gap-2 transition-colors shadow-sm"
-            onClick={() => {
-              setEditForm(config);
-              setIsEditing(!isEditing);
-            }}
-            data-testid="button-edit-farm-config"
-          >
-            <Edit3 size={15} className="text-emerald-500" />
-            <span>{isEditing ? t('common.close') : t('tracker.editCrop')}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Farm Edit Form Panel */}
-      {isEditing && (
-        <form onSubmit={handleSaveEdit} className="bg-card border border-border rounded-2xl p-5 space-y-4 shadow-sm animate-in fade-in-50">
-          <h3 className="text-sm font-bold text-foreground flex items-center gap-2 border-b border-border/50 pb-2">
-            <Edit3 size={16} className="text-emerald-500" /> {t('tracker.editCrop')}
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">{t('guide.farmName') || 'Farm / Plot Name'}</label>
-              <input
-                type="text"
-                value={editForm.farmName}
-                onChange={(e) => setEditForm({ ...editForm, farmName: e.target.value })}
-                className="w-full text-xs px-3 py-2 rounded-xl border border-border bg-accent/20 text-foreground"
-                placeholder="e.g. East Plot (Main Farm)"
-                required
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">{t('tracker.fieldArea')}</label>
-              <input
-                type="text"
-                value={editForm.fieldArea}
-                onChange={(e) => setEditForm({ ...editForm, fieldArea: e.target.value })}
-                className="w-full text-xs px-3 py-2 rounded-xl border border-border bg-accent/20 text-foreground"
-                placeholder="e.g. 3.5 Acres"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">{t('search.cropLabel') || 'Crop Name'}</label>
-              <input
-                type="text"
-                value={editForm.cropName}
-                onChange={(e) => setEditForm({ ...editForm, cropName: e.target.value })}
-                className="w-full text-xs px-3 py-2 rounded-xl border border-border bg-accent/20 text-foreground"
-                placeholder="e.g. Wheat (Sharbati)"
-                required
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">{t('tracker.plantingDate')}</label>
-              <input
-                type="date"
-                value={editForm.plantingDate}
-                onChange={(e) => setEditForm({ ...editForm, plantingDate: e.target.value })}
-                className="w-full text-xs px-3 py-2 rounded-xl border border-border bg-accent/20 text-foreground"
-                required
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-muted-foreground block mb-1">{t('crop.season') || 'Total Crop Cycle (Days)'}</label>
-              <input
-                type="number"
-                min={30}
-                max={365}
-                value={editForm.totalDays}
-                onChange={(e) => setEditForm({ ...editForm, totalDays: parseInt(e.target.value, 10) || 120 })}
-                className="w-full text-xs px-3 py-2 rounded-xl border border-border bg-accent/20 text-foreground"
-                required
-              />
-            </div>
-            <div className="flex items-end">
-              <div className="flex gap-1.5 flex-wrap w-full">
-                <span className="text-[11px] text-muted-foreground w-full block">{t('tracker.quickPresets') || 'Quick Crop Presets:'}</span>
-                {PRESET_CROPS.map((p) => (
-                  <button
-                    key={p.name}
-                    type="button"
-                    className="text-[11px] px-2.5 py-1 rounded-lg bg-accent/60 hover:bg-emerald-500/20 text-foreground border border-border/40 transition-colors"
-                    onClick={() => setEditForm({ ...editForm, cropName: p.name, totalDays: p.defaultDays })}
-                  >
-                    {getLocalizedCropName(p.name, language).split(' ')[0]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-3 border-t border-border/40">
-            <button
-              type="button"
-              onClick={handleReset}
-              className="text-xs text-muted-foreground hover:text-destructive flex items-center gap-1.5"
-            >
-              <RotateCcw size={14} /> {t('common.reset') || 'Reset'}
-            </button>
-            <button
-              type="submit"
-              className="primary-button text-xs py-2 px-5 rounded-xl flex items-center gap-1.5 font-bold"
-            >
-              <Check size={15} /> {t('tracker.saveChanges')}
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Main Metric Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-emerald-500/10 dark:bg-emerald-950/40 border border-emerald-500/20 rounded-2xl p-4 flex flex-col justify-between">
-          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-            <Clock size={15} /> {t('tracker.dayOf', { day: daysSincePlanting, total: config.totalDays })}
-          </span>
-          <div className="mt-2">
-            <span className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400">
-              {daysSincePlanting}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+          {cloudSynced && (
+            <span className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-800">
+              <CloudCheck className="h-3.5 w-3.5" /> Cloud Synced
             </span>
-            <span className="text-xs text-muted-foreground ml-1.5 font-medium">/ {config.totalDays}</span>
-          </div>
-        </div>
-
-        <div className="bg-card border border-border/70 rounded-2xl p-4 flex flex-col justify-between shadow-sm">
-          <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-            <Calendar size={15} /> {t('crop.season') || 'Season Cycle'}
-          </span>
-          <div className="mt-2">
-            <span className="text-3xl sm:text-4xl font-black text-foreground">
-              {config.totalDays}
-            </span>
-            <span className="text-xs text-muted-foreground ml-1.5 font-medium">{t('crop.growthDays') || 'Days'}</span>
-          </div>
-        </div>
-
-        <div className="bg-card border border-border/70 rounded-2xl p-4 flex flex-col justify-between shadow-sm">
-          <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
-            <Leaf size={15} /> {t('tracker.growthStage')}
-          </span>
-          <div className="mt-2 flex items-center gap-2">
-            <span className="text-2xl">{stageInfo.icon}</span>
-            <span className="text-xs font-extrabold text-foreground leading-tight">
-              {stageInfo.stage}
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-amber-500/10 dark:bg-amber-950/40 border border-amber-500/20 rounded-2xl p-4 flex flex-col justify-between">
-          <span className="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-            <Sparkles size={15} /> {t('tracker.harvest')}
-          </span>
-          <div className="mt-2">
-            <span className="text-3xl sm:text-4xl font-black text-amber-600 dark:text-amber-400">
-              {daysRemaining}
-            </span>
-            <span className="text-xs text-muted-foreground ml-1.5 font-medium">
-              {daysRemaining === 0 ? (t('tracker.harvestReady') || 'Ready to harvest!') : t('tracker.daysToHarvest', { days: daysRemaining })}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Visual Progress Bar Card */}
-      <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-          <div className="flex items-center gap-2">
-            <Calendar size={15} className="text-emerald-500" />
-            <span className="text-foreground">{t('cropGuide.sowing') || 'Sown Date'}: <strong>{config.plantingDate}</strong></span>
-          </div>
-          <span className="text-emerald-600 dark:text-emerald-400 font-extrabold bg-emerald-500/15 px-3 py-1 rounded-full text-xs">
-            {progressPercent}% {t('tracker.completed') || 'Complete'}
-          </span>
-        </div>
-
-        {/* Progress Track */}
-        <div className="relative w-full h-5 bg-muted/80 rounded-full overflow-hidden p-0.5 border border-border shadow-inner">
-          <div
-            className={`h-full rounded-full bg-gradient-to-r ${stageInfo.color} transition-all duration-700 relative`}
-            style={{ width: `${Math.max(4, progressPercent)}%` }}
-          >
-            <div className="absolute inset-0 bg-white/20 rounded-full" />
-          </div>
-        </div>
-
-        {/* Stage Milestone Markers */}
-        <div className="grid grid-cols-4 text-xs text-muted-foreground pt-2 border-t border-border/40 gap-1">
-          <div className="text-left">
-            <span className="font-bold text-foreground block">0% {t('cropGuide.sowing') || 'Sowing'}</span>
-            <span className="text-[11px] opacity-80">{t('tracker.germination') || 'Germination'}</span>
-          </div>
-          <div className="text-center">
-            <span className="font-bold text-foreground block">35% {t('tracker.vegetative') || 'Vegetative'}</span>
-            <span className="text-[11px] opacity-80">{t('crop.tillering') || 'Tillering'}</span>
-          </div>
-          <div className="text-center">
-            <span className="font-bold text-foreground block">65% {t('tracker.flowering') || 'Flowering'}</span>
-            <span className="text-[11px] opacity-80">{t('tracker.grainFilling') || 'Grain Filling'}</span>
-          </div>
-          <div className="text-right">
-            <span className="font-bold text-foreground block">100% {t('cropGuide.harvesting') || 'Harvest'}</span>
-            <span className="text-[11px] opacity-80">{t('tracker.harvestReady') || 'Ripening'}</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Agronomy Guidance & Quick Scan Recommendation */}
-      <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/5 to-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-500 flex items-center justify-center flex-shrink-0 mt-0.5">
-            <Sparkles size={20} />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-emerald-700 dark:text-emerald-300 uppercase tracking-wider mb-0.5">
-              {t('assistant.whatToDo') || 'Stage Guidance'} ({stageInfo.stage})
-            </h4>
-            <p className="text-xs text-foreground leading-relaxed">
-              {stageInfo.tip}
-            </p>
-          </div>
-        </div>
-        <Link
-          href="/scan"
-          className="secondary-button text-xs py-2 px-4 rounded-xl flex items-center justify-center gap-2 whitespace-nowrap self-start sm:self-center"
-        >
-          <span>{t('cropLens.result') || 'Scan Leaf Health'}</span>
-          <ArrowRight size={14} />
-        </Link>
-      </div>
-
-      {/* Grid: Activity History Log & Reminders/Tasks */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Activity Timeline (2 cols) */}
-        <div className="lg:col-span-2 bg-card border border-border/80 rounded-2xl p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-border/60">
-            <div className="flex items-center gap-2">
-              <History size={18} className="text-emerald-500" />
-              <h2 className="text-base font-bold text-foreground">{t('tracker.activityLog')}</h2>
-            </div>
-            <button
-              type="button"
-              className="primary-button text-xs py-1.5 px-3 rounded-xl flex items-center gap-1.5"
-              onClick={() => setShowAddActivity(!showAddActivity)}
-            >
-              <Plus size={14} /> {t('tracker.addActivity')}
-            </button>
-          </div>
-
-          {/* Add Activity Form */}
-          {showAddActivity && (
-            <form onSubmit={handleAddActivitySubmit} className="bg-accent/30 border border-border/80 rounded-xl p-4 space-y-3 animate-in fade-in-50">
-              <h4 className="text-xs font-bold text-foreground">{t('tracker.addActivity')}</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">{t('tracker.plantingDate') || 'Date'}</label>
-                  <input
-                    type="date"
-                    value={newActivity.date}
-                    onChange={(e) => setNewActivity({ ...newActivity, date: e.target.value })}
-                    className="w-full text-xs px-3 py-1.5 rounded-lg border border-border bg-card text-foreground"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">{t('guide.type') || 'Category'}</label>
-                  <select
-                    value={newActivity.category}
-                    onChange={(e) => setNewActivity({ ...newActivity, category: e.target.value as any })}
-                    className="w-full text-xs px-3 py-1.5 rounded-lg border border-border bg-card text-foreground"
-                  >
-                    <option value="irrigation">{t('tracker.irrigation')}</option>
-                    <option value="fertilizer">{t('tracker.fertilizer')}</option>
-                    <option value="pest">{t('tracker.pestControl')}</option>
-                    <option value="weeding">{t('tracker.weeding')}</option>
-                    <option value="sowing">{t('tracker.sowing')}</option>
-                    <option value="harvest">{t('tracker.harvest')}</option>
-                    <option value="general">{t('tracker.notes')}</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-muted-foreground block mb-1">{t('common.title') || 'Title'}</label>
-                  <input
-                    type="text"
-                    value={newActivity.title}
-                    onChange={(e) => setNewActivity({ ...newActivity, title: e.target.value })}
-                    className="w-full text-xs px-3 py-1.5 rounded-lg border border-border bg-card text-foreground"
-                    placeholder="e.g. Drip Irrigation (2 hours)"
-                    required
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-muted-foreground block mb-1">{t('tracker.notes')}</label>
-                <textarea
-                  value={newActivity.notes}
-                  onChange={(e) => setNewActivity({ ...newActivity, notes: e.target.value })}
-                  className="w-full text-xs px-3 py-1.5 rounded-lg border border-border bg-card text-foreground"
-                  placeholder="e.g. Applied 45kg Urea per acre, field soil condition good."
-                  rows={2}
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowAddActivity(false)}
-                  className="ghost-button text-xs py-1 px-3"
-                >
-                  {t('common.cancel') || 'Cancel'}
-                </button>
-                <button type="submit" className="primary-button text-xs py-1.5 px-4 rounded-lg">
-                  {t('common.save') || 'Save'}
-                </button>
-              </div>
-            </form>
           )}
-
-          {/* Activity Timeline List */}
-          <div className="space-y-3">
-            {activities.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-6">{t('tracker.noTasks') || 'No activity logs recorded yet.'}</p>
-            ) : (
-              activities.map((act) => (
-                <div key={act.id} className="bg-accent/20 border border-border/50 rounded-xl p-3.5 flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-500 flex items-center justify-center flex-shrink-0 mt-0.5">
-                      {act.category === 'irrigation' ? <Droplets size={16} /> :
-                       act.category === 'fertilizer' ? <Zap size={16} /> :
-                       act.category === 'pest' ? <ShieldAlert size={16} /> :
-                       <FileText size={16} />}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-foreground">{getActivityTitle(act)}</span>
-                        <span className="text-[10px] font-medium text-muted-foreground bg-accent/60 px-2 py-0.5 rounded-md">
-                          {act.date}
-                        </span>
-                      </div>
-                      {getActivityNotes(act) && <p className="text-xs text-muted-foreground mt-1 leading-normal">{getActivityNotes(act)}</p>}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteActivity(act.id)}
-                    className="text-muted-foreground hover:text-destructive p-1 rounded transition-colors"
-                    title={t('common.delete') || 'Delete log'}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Tasks & Reminders Checklist (1 col) */}
-        <div className="bg-card border border-border/80 rounded-2xl p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-border/60">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 size={18} className="text-emerald-500" />
-              <h2 className="text-base font-bold text-foreground">{t('tracker.tasks')} & {t('tracker.reminders')}</h2>
-            </div>
-          </div>
-
-          {/* Add Task Form */}
-          <form onSubmit={handleAddTask} className="flex gap-2">
-            <input
-              type="text"
-              value={newTaskTitle}
-              onChange={(e) => setNewTaskTitle(e.target.value)}
-              placeholder={(t('tracker.reminders') || 'Add task') + '...'}
-              className="flex-1 text-xs px-3 py-1.5 rounded-xl border border-border bg-accent/20 text-foreground"
-            />
-            <button type="submit" className="primary-button text-xs py-1.5 px-3 rounded-xl flex items-center gap-1">
-              <Plus size={14} /> {t('common.add') || 'Add'}
+          {activeAlerts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('alerts')}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100 tabular-nums"
+            >
+              <Bell className="h-3.5 w-3.5" /> {activeAlerts.length} Alert{activeAlerts.length === 1 ? '' : 's'}
             </button>
-          </form>
+          )}
+        </div>
+      </header>
 
-          {/* Task Items */}
-          <div className="space-y-2">
-            {tasks.length === 0 ? (
-              <p className="text-xs text-muted-foreground text-center py-4">{t('tracker.noTasks') || 'No pending tasks.'}</p>
-            ) : (
-              tasks.map((tItem) => (
-                <div
-                  key={tItem.id}
-                  className={`border rounded-xl p-3 flex items-center justify-between gap-2 transition-all ${
-                    tItem.completed
-                      ? 'bg-accent/10 border-border/40 opacity-60 line-through'
-                      : 'bg-accent/20 border-border/60'
+      {/* Scrollable Single-Line Navigation Bar for All 14 Smart Farming Modules */}
+      <nav
+        aria-label="Smart Farming Modules"
+        className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-1"
+      >
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                isActive
+                  ? 'border-emerald-700 bg-emerald-700 text-white'
+                  : 'border-stone-200 bg-white text-stone-700 hover:border-emerald-600/40 hover:bg-emerald-50/40'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{t(tab.labelKey as never) || tab.fallback}</span>
+              {tab.id === 'alerts' && activeAlerts.length > 0 && (
+                <span
+                  className={`ml-0.5 tabular-nums text-[11px] font-bold ${
+                    isActive ? 'text-emerald-100' : 'text-amber-700'
                   }`}
                 >
-                  <button
-                    onClick={() => handleToggleTask(tItem.id)}
-                    className="flex items-center gap-2.5 text-left flex-1"
-                  >
-                    {tItem.completed ? (
-                      <CheckCircle2 size={16} className="text-emerald-500 flex-shrink-0" />
-                    ) : (
-                      <Circle size={16} className="text-muted-foreground flex-shrink-0" />
-                    )}
-                    <div className="flex flex-col">
-                      <span className="text-xs font-semibold text-foreground leading-tight">{getTaskTitle(tItem)}</span>
-                      <span className="text-[10px] text-muted-foreground mt-0.5">{getTaskDueDate(tItem)}</span>
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => handleDeleteTask(tItem.id)}
-                    className="text-muted-foreground hover:text-destructive p-1 rounded"
-                    title={t('common.delete') || 'Delete task'}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      </div>
+                  ({activeAlerts.length})
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Active Module Viewport */}
+      <main>
+        {activeTab === 'overview' && (
+          <SmartFarmOverview
+            profile={profile}
+            crops={crops}
+            activeCrop={activeCrop}
+            calendarEntries={calendar}
+            expenses={expenses}
+            soilReports={soilReports}
+            irrigationAdvisory={irrigationAdvisory}
+            alerts={activeAlerts}
+            latestSatellite={latestSatellite}
+            onSaveProfile={handleSaveProfile}
+            onSelectActiveCrop={setActiveCropId}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+
+        {activeTab === 'planner' && (
+          <FarmPlannerModule
+            profile={profile}
+            savedPlan={lastPlan}
+            onSaveProfile={handleSaveProfile}
+            onSavePlan={handleSavePlan}
+            onAddCropFromPlan={handleAddCrop}
+          />
+        )}
+
+        {activeTab === 'crops' && (
+          <CropPlannerModule
+            profile={profile}
+            onAddCropToFarm={handleAddCrop}
+          />
+        )}
+
+        {activeTab === 'irrigation' && (
+          <IrrigationModule
+            profile={profile}
+            activeCrop={activeCrop}
+            weather={weather}
+            records={irrigationRecords}
+            onAddRecord={handleAddIrrigation}
+            onDeleteRecord={handleDeleteIrrigation}
+          />
+        )}
+
+        {activeTab === 'soil' && (
+          <SoilNutrientModule
+            profile={profile}
+            activeCrop={activeCrop}
+            soilReports={soilReports}
+            onSaveSoilReport={handleSaveSoilReport}
+            onDeleteSoilReport={handleDeleteSoilReport}
+          />
+        )}
+
+        {activeTab === 'calendar' && (
+          <CropCalendarModule
+            crops={crops}
+            activeCrop={activeCrop}
+            calendarEntries={calendar}
+            activities={activities}
+            onSelectActiveCrop={setActiveCropId}
+            onAddCrop={handleAddCrop}
+            onDeleteCrop={handleDeleteCrop}
+            onToggleEntryComplete={handleToggleCalendarComplete}
+            onToggleEntryReminder={handleToggleCalendarReminder}
+            onAddCustomEntry={handleAddCustomCalendarEntry}
+            onDeleteEntry={handleDeleteCalendarEntry}
+            onRegenerateCalendar={handleRegenerateCalendar}
+            onLogActivity={handleLogActivity}
+          />
+        )}
+
+        {activeTab === 'health' && (
+          <CropHealthModule
+            activeCrop={activeCrop}
+            observations={observations}
+            weather={weather}
+            latestSatellite={latestSatellite}
+            onAddObservation={handleAddObservation}
+            onUpdateObservationStatus={handleUpdateObservationStatus}
+            onDeleteObservation={handleDeleteObservation}
+          />
+        )}
+
+        {activeTab === 'satellite_weather' && (
+          <SatelliteWeatherHub
+            savedFields={savedFields}
+            satelliteObservations={satelliteObs}
+            weather={weather}
+            weatherLoading={weatherLoading}
+            onRefreshWeather={refreshWeather}
+          />
+        )}
+
+        {activeTab === 'resources' && (
+          <ResourcesModule
+            resources={resources}
+            onSaveResource={handleSaveResource}
+            onUpdateQuantity={handleUpdateResourceQuantity}
+            onDeleteResource={handleDeleteResource}
+          />
+        )}
+
+        {activeTab === 'yield' && (
+          <YieldProfitModule
+            mode="yield"
+            profile={profile}
+            activeCrop={activeCrop}
+            soilReports={soilReports}
+            weather={weather}
+            latestSatellite={latestSatellite}
+            observations={observations}
+            expenses={expenses}
+            yieldEstimates={yieldEstimates}
+            onSaveYieldEstimate={handleSaveYieldEstimate}
+            onAddExpense={handleAddExpense}
+            onDeleteExpense={handleDeleteExpense}
+          />
+        )}
+
+        {activeTab === 'profit' && (
+          <YieldProfitModule
+            mode="profit"
+            profile={profile}
+            activeCrop={activeCrop}
+            soilReports={soilReports}
+            weather={weather}
+            latestSatellite={latestSatellite}
+            observations={observations}
+            expenses={expenses}
+            yieldEstimates={yieldEstimates}
+            onSaveYieldEstimate={handleSaveYieldEstimate}
+            onAddExpense={handleAddExpense}
+            onDeleteExpense={handleDeleteExpense}
+          />
+        )}
+
+        {activeTab === 'alerts' && (
+          <AlertsModule
+            alerts={activeAlerts}
+            dismissedIds={dismissedAlerts}
+            prefs={alertPrefs}
+            onTogglePref={handleToggleAlertPref}
+            onDismissAlert={handleDismissAlert}
+            onRestoreDismissed={handleRestoreDismissedAlerts}
+            onNavigateTab={setActiveTab}
+          />
+        )}
+
+        {activeTab === 'farm3d' && (
+          <FarmLayoutVisualizer
+            profile={profile}
+            onUpdateZones={handleUpdateZones}
+          />
+        )}
+
+        {activeTab === 'ai' && (
+          <SmartFarmAssistant farmContext={farmContextForAI} />
+        )}
+      </main>
     </div>
   );
 }

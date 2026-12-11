@@ -9,6 +9,9 @@ import { handleSchemesApiRoute } from '../../server/schemes-router';
 import { handleExpertApiRoute } from '../../server/expert-router';
 import { handleSatelliteApiRoute } from '../../server/satellite-router';
 import { handleCropApiRoute } from '../../server/crop-router';
+import { handleNewsApiRoute } from '../../server/news-router';
+import { handleSmartFarmApiRoute } from '../../server/smart-farm-router';
+import { handleFarmArchitectApiRoute } from '../../server/farm-architect-router';
 
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
@@ -73,19 +76,29 @@ export default defineConfig({
               console.error('Crop API middleware error:', err);
             }
           }
-          if (url.pathname === '/api/news' || url.pathname === '/api/news/') {
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({
-              success: true,
-              total: 4,
-              news: [
-                { id: 1, tag: 'Weather watch', title: 'Light rain likely across northern Karnataka & Maharashtra', body: 'A short shower is expected late tomorrow. Keep harvested produce covered and avoid chemical sprays before rain.', time: 'Today · 06:40' },
-                { id: 2, tag: 'Market', title: 'Tur dal & Cotton prices steady at key yard centers', body: 'Arrivals are normal this week. Compare at least two buyers before accepting a rate.', time: 'Yesterday · 17:20' },
-                { id: 3, tag: 'Field note', title: 'Check mango panicles and vegetable leaves after morning dew', body: 'Look under leaves for tiny pale spots or hoppers. Early checking makes treatment simpler and cheaper.', time: 'Yesterday · 09:15' },
-                { id: 4, tag: 'Government', title: 'PM-KISAN instalment status can be verified online', body: 'Keep your registered mobile number ready when checking the latest instalment update on the portal.', time: '18 Jun · 11:00' },
-              ]
-            }));
-            return;
+          if (url.pathname.startsWith('/api/news')) {
+            try {
+              const handled = await handleNewsApiRoute(req, res, url.pathname);
+              if (handled) return;
+            } catch (err) {
+              console.error('News API middleware error:', err);
+            }
+          }
+          if (url.pathname.startsWith('/api/smart-farm')) {
+            try {
+              const handled = await handleSmartFarmApiRoute(req, res, url.pathname);
+              if (handled) return;
+            } catch (err) {
+              console.error('Smart Farm API middleware error:', err);
+            }
+          }
+          if (url.pathname.startsWith('/api/farm-architect')) {
+            try {
+              const handled = await handleFarmArchitectApiRoute(req, res, url.pathname);
+              if (handled) return;
+            } catch (err) {
+              console.error('Farm Architect API middleware error:', err);
+            }
           }
           next();
         });
@@ -146,19 +159,29 @@ export default defineConfig({
               console.error('Crop API preview middleware error:', err);
             }
           }
-          if (url.pathname === '/api/news' || url.pathname === '/api/news/') {
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-            res.end(JSON.stringify({
-              success: true,
-              total: 4,
-              news: [
-                { id: 1, tag: 'Weather watch', title: 'Light rain likely across northern Karnataka & Maharashtra', body: 'A short shower is expected late tomorrow. Keep harvested produce covered and avoid chemical sprays before rain.', time: 'Today · 06:40' },
-                { id: 2, tag: 'Market', title: 'Tur dal & Cotton prices steady at key yard centers', body: 'Arrivals are normal this week. Compare at least two buyers before accepting a rate.', time: 'Yesterday · 17:20' },
-                { id: 3, tag: 'Field note', title: 'Check mango panicles and vegetable leaves after morning dew', body: 'Look under leaves for tiny pale spots or hoppers. Early checking makes treatment simpler and cheaper.', time: 'Yesterday · 09:15' },
-                { id: 4, tag: 'Government', title: 'PM-KISAN instalment status can be verified online', body: 'Keep your registered mobile number ready when checking the latest instalment update on the portal.', time: '18 Jun · 11:00' },
-              ]
-            }));
-            return;
+          if (url.pathname.startsWith('/api/news')) {
+            try {
+              const handled = await handleNewsApiRoute(req, res, url.pathname);
+              if (handled) return;
+            } catch (err) {
+              console.error('News API preview middleware error:', err);
+            }
+          }
+          if (url.pathname.startsWith('/api/smart-farm')) {
+            try {
+              const handled = await handleSmartFarmApiRoute(req, res, url.pathname);
+              if (handled) return;
+            } catch (err) {
+              console.error('Smart Farm API preview middleware error:', err);
+            }
+          }
+          if (url.pathname.startsWith('/api/farm-architect')) {
+            try {
+              const handled = await handleFarmArchitectApiRoute(req, res, url.pathname);
+              if (handled) return;
+            } catch (err) {
+              console.error('Farm Architect API preview middleware error:', err);
+            }
           }
           next();
         });
@@ -194,12 +217,22 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, '../../dist'),
     emptyOutDir: true,
+    reportCompressedSize: false,
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/')) {
             return 'vendor-react';
+          }
+          if (id.includes('node_modules/three/')) {
+            return 'vendor-three';
+          }
+          if (id.includes('node_modules/firebase/') || id.includes('node_modules/@firebase/')) {
+            return 'vendor-firebase';
+          }
+          if (id.includes('node_modules/recharts/') || id.includes('node_modules/d3-')) {
+            return 'vendor-charts';
           }
           if (id.includes('node_modules/lucide-react/')) {
             return 'vendor-icons';

@@ -22,7 +22,8 @@ export function GeminiDiagnoseCard({
   cropName = 'Tomato',
   initialDiagnosis,
 }: GeminiDiagnoseCardProps) {
-  const { language } = useI18n();
+  const { language, t } = useI18n();
+  void initialDiagnosis;
   const [diagnosis, setDiagnosis] = useState<PlantDiagnosis | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -66,7 +67,7 @@ export function GeminiDiagnoseCard({
           }}
         >
           <CheckCircle2 size={12} style={{ display: 'inline', marginRight: 4 }} />
-          Likely Diagnosis (~85-90%)
+          {t('diag.likelyBadge')}
         </span>
       );
     }
@@ -77,7 +78,7 @@ export function GeminiDiagnoseCard({
           style={{ fontSize: 11 }}
         >
           <HelpCircle size={12} style={{ display: 'inline', marginRight: 4 }} />
-          Possible Condition (~60-70%)
+          {t('diag.possibleBadge')}
         </span>
       );
     }
@@ -92,7 +93,7 @@ export function GeminiDiagnoseCard({
         }}
       >
         <AlertTriangle size={12} style={{ display: 'inline', marginRight: 4 }} />
-        Uncertain - Needs Physical Lab Test
+        {t('diag.uncertainBadge')}
       </span>
     );
   };
@@ -103,13 +104,13 @@ export function GeminiDiagnoseCard({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <span className="eyebrow" style={{ color: 'hsl(var(--primary))' }}>
-              Gemini Vision Pathologist
+              {t('diag.visionPathologist')}
             </span>
             <span className="pill gold" style={{ fontSize: 10, padding: '2px 6px' }}>
-              Expert Analysis
+              {t('diag.expertAnalysis')}
             </span>
           </div>
-          <h2 className="card-title">Plant Pathology Diagnosis</h2>
+          <h2 className="card-title">{t('diag.pathologyDiagnosis')}</h2>
         </div>
         <button
           type="button"
@@ -119,7 +120,7 @@ export function GeminiDiagnoseCard({
           style={{ height: 32, fontSize: 12 }}
           data-testid="button-refresh-gemini-diagnosis"
         >
-          <RotateCcw size={13} className={loading ? 'spin' : ''} /> Re-analyze
+          <RotateCcw size={13} className={loading ? 'spin' : ''} /> {t('diag.reanalyze')}
         </button>
       </div>
 
@@ -127,7 +128,7 @@ export function GeminiDiagnoseCard({
         <div style={{ padding: '20px 0', textAlign: 'center' }}>
           <div className="skeleton" style={{ height: 120, borderRadius: 12 }} />
           <p className="muted" style={{ fontSize: 13, marginTop: 8 }}>
-            Inspecting leaf lesion patterns and cross-referencing disease taxonomies…
+            {t('diag.inspectingLesions')}
           </p>
         </div>
       )}
@@ -157,7 +158,7 @@ export function GeminiDiagnoseCard({
           >
             <div>
               <span className="eyebrow" style={{ color: 'hsl(var(--primary))' }}>
-                Detected on {diagnosis.plantName}
+                {t('diag.detectedOn')} {diagnosis.plantName}
               </span>
               <h3 style={{ margin: '3px 0 0', fontSize: 20, fontFamily: 'var(--app-font-serif)' }}>
                 {diagnosis.likelyCondition}
@@ -177,7 +178,7 @@ export function GeminiDiagnoseCard({
               }}
             >
               <strong style={{ display: 'block', fontSize: 13, marginBottom: 6 }}>
-                Observed Symptoms & Pathogens
+                {t('diag.observedSymptoms')}
               </strong>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {diagnosis.symptoms.map((s, i) => (
@@ -185,7 +186,7 @@ export function GeminiDiagnoseCard({
                 ))}
                 {diagnosis.causes.map((c, i) => (
                   <li key={`c-${i}`} style={{ opacity: 0.85 }}>
-                    <em>Cause:</em> {c}
+                    <em>{t('diag.cause')}:</em> {c}
                   </li>
                 ))}
               </ul>
@@ -201,7 +202,7 @@ export function GeminiDiagnoseCard({
               }}
             >
               <strong style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'hsl(142 60% 25%)', marginBottom: 6 }}>
-                <ShieldCheck size={16} /> Treatment & Cultural Management
+                <ShieldCheck size={16} /> {t('diag.treatmentCultural')}
               </strong>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 4, color: 'hsl(142 70% 18%)' }}>
                 {diagnosis.treatmentSteps.map((step, i) => (
@@ -222,7 +223,7 @@ export function GeminiDiagnoseCard({
               }}
             >
               <strong style={{ fontSize: 13, display: 'block', marginBottom: 4 }}>
-                Future Prevention Strategies:
+                {t('diag.futurePrevention')}:
               </strong>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                 {diagnosis.preventiveMeasures.map((prev, i) => (

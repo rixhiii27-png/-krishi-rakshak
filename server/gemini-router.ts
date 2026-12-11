@@ -7,7 +7,10 @@ import {
   analyzeCropLens,
   getWeatherAgriculturalAdvisory,
   getMarketSellingAdvice,
+  getMarketplacePriceAssistantResponse,
+  explainPriceForecast,
   translateAgriculturalText,
+  translateAgriculturalBatch,
 } from './gemini-service.ts';
 
 async function parseJsonBody(req: IncomingMessage): Promise<any> {
@@ -69,8 +72,8 @@ export async function handleGeminiApiRoute(
     sendJson(res, 200, {
       status: 'ok',
       configured: hasKey,
-      model: 'gemini-3.8-flash',
-      version: '1.0.0',
+      model: 'gemini-4-hydrogen',
+      version: '2.0.0',
     });
     return true;
   }
@@ -240,6 +243,98 @@ export async function handleGeminiApiRoute(
       return true;
     }
 
+    if (pathname === '/api/gemini/market-assistant') {
+      const body = await parseJsonBody(req);
+
+      const cropName = typeof body.cropName === 'string' ? body.cropName.trim() : '';
+      const quotedPrice = Number(body.quotedPrice);
+      const unit = typeof body.unit === 'string' && body.unit.trim() ? body.unit.trim().toLowerCase() : 'quintal';
+      const quality = typeof body.quality === 'string' && body.quality.trim() ? body.quality.trim() : 'Grade A';
+      const district = typeof body.district === 'string' ? body.district.trim() : '';
+      const state = typeof body.state === 'string' ? body.state.trim() : '';
+      const mandi = typeof body.mandi === 'string' ? body.mandi.trim() : '';
+      const question = typeof body.question === 'string' ? body.question.trim().slice(0, 1000) : '';
+
+      // Backward compatibility: parse district/state from legacy location string if not separately passed
+      let resolvedDistrict = district;
+      let resolvedState = state;
+      if ((!resolvedDistrict || !resolvedState) && typeof body.location === 'string' && body.location.trim()) {
+        const parts = body.location.split(',').map((s: string) => s.trim()).filter(Boolean);
+        if (!resolvedDistrict && parts[0]) resolvedDistrict = parts[0];
+        if (!resolvedState && parts[1]) resolvedState = parts[1];
+      }
+
+      if (cropName.length < 2 || cropName.length > 140) {
+        sendJson(res, 400, { error: 'Please enter a valid crop name (at least 2 characters).' });
+        return true;
+      }
+      if (!Number.isFinite(quotedPrice) || quotedPrice <= 0 || quotedPrice > 10_000_000) {
+        sendJson(res, 400, { error: 'Please enter a valid quoted price greater than ₹0.' });
+        return true;
+      }
+      if (!resolvedDistrict) {
+        sendJson(res, 400, { error: 'District is required for regional market comparison.' });
+        return true;
+      }
+      if (!resolvedState) {
+        sendJson(res, 400, { error: 'State is required for regional market comparison.' });
+        return true;
+      }
+      if (!process.env.GEMINI_API_KEY) {
+        sendJson(res, 503, {
+          error: 'GEMINI_API_KEY is not configured on the server. AI Price Assistant is unavailable until configured.',
+        });
+        return true;
+      }
+
+      const result = await getMarketplacePriceAssistantResponse({
+        cropName,
+        quotedPrice,
+        unit,
+        quality,
+        district: resolvedDistrict,
+        state: resolvedState,
+        mandi: mandi || undefined,
+        question: question || undefined,
+        quantity: typeof body.quantity === 'number' ? body.quantity : undefined,
+        listingsSummary: Array.isArray(body.listingsSummary) ? body.listingsSummary : [],
+        userRole: body.userRole,
+        language: body.language || 'en',
+      });
+
+      sendJson(res, 200, result);
+      return true;
+    }
+
+    if (pathname === '/api/gemini/forecast-explain') {
+      const body = await parseJsonBody(req);
+      if (!body.cropName || typeof body.latestObservedPrice !== 'number') {
+        sendJson(res, 400, { error: 'Valid statistical forecast payload is required.' });
+        return true;
+      }
+
+      const explanation = await explainPriceForecast({
+        cropName: String(body.cropName),
+        marketName: String(body.marketName || 'APMC Mandi'),
+        district: String(body.district || 'Regional'),
+        state: String(body.state || 'India'),
+        horizonDays: Number(body.horizonDays) || 15,
+        latestObservedPrice: Number(body.latestObservedPrice),
+        predictedEndPrice: Number(body.predictedEndPrice),
+        predictedRange: body.predictedRange || { min: 0, max: 0 },
+        trendDirection: body.trendDirection || 'stable',
+        expectedChangePct: Number(body.expectedChangePct) || 0,
+        selectedModel: String(body.selectedModel || 'Statistical Forecast'),
+        dataOrigin: String(body.dataOrigin || 'historical_reference_benchmark'),
+        influencingFactors: Array.isArray(body.influencingFactors) ? body.influencingFactors : [],
+        holdoutMapePct: typeof body.holdoutMapePct === 'number' ? body.holdoutMapePct : undefined,
+        language: body.language || 'en',
+      });
+
+      sendJson(res, 200, explanation);
+      return true;
+    }
+
     if (pathname === '/api/gemini/translate') {
       const body = await parseJsonBody(req);
       if (!body.text || typeof body.text !== 'string') {
@@ -251,6 +346,23 @@ export async function handleGeminiApiRoute(
         text: body.text,
         targetLanguage: body.targetLanguage || 'en',
         context: body.context,
+      });
+
+      sendJson(res, 200, result);
+      return true;
+    }
+
+    if (pathname === '/api/gemini/translate-batch') {
+      const body = await parseJsonBody(req);
+      if (!Array.isArray(body.texts)) {
+        sendJson(res, 400, { error: 'texts must be an array of strings.' });
+        return true;
+      }
+
+      const result = await translateAgriculturalBatch({
+        texts: body.texts.map((t: unknown) => String(t ?? '')),
+        targetLanguage: body.targetLanguage || 'en',
+        context: typeof body.context === 'string' ? body.context : undefined,
       });
 
       sendJson(res, 200, result);

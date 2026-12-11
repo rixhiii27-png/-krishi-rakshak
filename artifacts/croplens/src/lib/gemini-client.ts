@@ -171,6 +171,68 @@ export interface MarketSellingAdvice {
   disclaimer: string;
 }
 
+export interface MarketplaceAssistantMandiRecord {
+  marketName: string;
+  district: string;
+  state: string;
+  variety: string;
+  minimumPrice: number;
+  modalPrice: number;
+  maximumPrice: number;
+  unit: string;
+  date: string;
+  sourceType: 'live_agmarknet' | 'neon_historical_db' | 'historical_reference';
+}
+
+export interface MarketplaceAssistantResponse {
+  aiPowered: boolean;
+  modelUsed: string;
+  analyzedInput: {
+    cropName: string;
+    quotedPrice: number;
+    unit: string;
+    quality: string;
+    district: string;
+    state: string;
+    mandi?: string;
+    question?: string;
+  };
+  quotedPriceAnalysis: {
+    verdict: 'below_benchmark' | 'competitive' | 'above_benchmark' | 'insufficient_data';
+    normalizedPerQuintalInr: number | null;
+    summary: string;
+  };
+  availableMandiComparison: {
+    verifiedLiveAvailable: boolean;
+    records: MarketplaceAssistantMandiRecord[];
+    comparisonSummary: string;
+  };
+  historicalPriceContext: {
+    summary: string;
+    seasonalFactors: string[];
+  };
+  qualityConsiderations: string[];
+  transportationConsiderations: string[];
+  sellingSuggestions: string[];
+  dataSourceAndLastUpdated: {
+    source: string;
+    isLive: boolean;
+    lastUpdated: string;
+    disclaimer: string;
+  };
+  summary: string;
+  priceVerdict: 'below_benchmark' | 'competitive' | 'above_benchmark' | 'insufficient_data';
+  disclaimer: string;
+}
+
+export interface ForecastExplanationResponse {
+  plainLanguageSummary: string;
+  keyDrivers: string[];
+  practicalSellingConsiderations: string[];
+  risksAndUncertainty: string;
+  disclaimer: string;
+}
+
 export interface ChatHistoryItem {
   id: string;
   timestamp: number;
@@ -515,6 +577,88 @@ export const geminiClient = {
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
       throw new Error(errorData.error || 'Market analysis generation failed.');
+    }
+
+    return res.json();
+  },
+
+  // 5b. Interactive Marketplace AI Agricultural Price Assistant (30s timeout)
+  async askMarketplaceAssistant(params: {
+    cropName: string;
+    quotedPrice: number;
+    unit: string;
+    quality: string;
+    district: string;
+    state: string;
+    mandi?: string;
+    question?: string;
+    quantity?: number;
+    listingsSummary?: Array<{
+      name: string;
+      pricePerUnit: number;
+      unit: string;
+      district: string;
+      qualityGrade: string;
+    }>;
+    userRole?: 'farmer' | 'buyer' | 'wholesaler';
+    language?: string;
+  }): Promise<MarketplaceAssistantResponse> {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30_000);
+
+    try {
+      const res = await fetch('/api/gemini/market-assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}));
+        throw new Error(
+          errorData.error || `AI Price Assistant request failed (HTTP ${res.status}).`,
+        );
+      }
+
+      return await res.json();
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new Error('AI analysis timed out after 30 seconds. Please check your connection and retry.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  },
+
+  // 5c. Plain-Language Gemini Explanation of Statistical Price Forecast
+  async explainPriceForecast(params: {
+    cropName: string;
+    marketName: string;
+    district: string;
+    state: string;
+    horizonDays: number;
+    latestObservedPrice: number;
+    predictedEndPrice: number;
+    predictedRange: { min: number; max: number };
+    trendDirection: 'upward' | 'downward' | 'stable';
+    expectedChangePct: number;
+    selectedModel: string;
+    dataOrigin: string;
+    influencingFactors: string[];
+    holdoutMapePct?: number;
+    language?: string;
+  }): Promise<ForecastExplanationResponse> {
+    const res = await fetch('/api/gemini/forecast-explain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+
+    if (!res.ok) {
+      const errorData = await res.json().catch(() => ({}));
+      throw new Error(errorData.error || 'Forecast explanation request failed.');
     }
 
     return res.json();

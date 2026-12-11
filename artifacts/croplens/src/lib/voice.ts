@@ -2,8 +2,12 @@ import { LANGUAGE_OPTIONS, type AppLanguage } from './locales/types';
 
 export interface VoiceSupport {
   recognitionAvailable: boolean;
+  nativeRecognitionSupported: boolean;
   synthesisAvailable: boolean;
+  nativeVoiceFound: boolean;
   matchedVoiceName?: string;
+  recognitionBcp47: string;
+  synthesisBcp47: string;
 }
 
 export function getLanguageMetadata(code: AppLanguage) {
@@ -15,7 +19,12 @@ export function getBcp47ForLanguage(code: AppLanguage): string {
   return meta.bcp47 || 'en-IN';
 }
 
-// Language fallbacks for browsers that may not support minor regional tags in Web Speech API
+// Direct BCP-47 speech recognition codes supported natively by Chromium/Android Web Speech API
+const NATIVE_STT_LANGUAGES = new Set<AppLanguage>([
+  'en', 'hi', 'bn', 'te', 'mr', 'ta', 'ur', 'gu', 'kn', 'ml', 'pa', 'ne',
+]);
+
+// Language fallbacks for browsers that do not expose dedicated Web Speech API tags for smaller scheduled languages
 export const SPEECH_RECOGNITION_LANG_MAP: Record<AppLanguage, string> = {
   en: 'en-IN',
   hi: 'hi-IN',
@@ -30,48 +39,65 @@ export const SPEECH_RECOGNITION_LANG_MAP: Record<AppLanguage, string> = {
   or: 'or-IN',
   pa: 'pa-IN',
   as: 'as-IN',
-  mai: 'hi-IN', // Maithili Devanagari fallback
+  mai: 'hi-IN',
   sa: 'sa-IN',
-  kok: 'mr-IN', // Konkani Devanagari fallback
+  kok: 'mr-IN',
   ne: 'ne-NP',
-  sd: 'ur-IN', // Sindhi Perso-Arabic fallback
-  doi: 'hi-IN', // Dogri Devanagari fallback
-  mni: 'bn-IN', // Manipuri Bengali-script fallback
-  brx: 'hi-IN', // Bodo Devanagari fallback
-  sat: 'hi-IN', // Santali fallback
-  ks: 'ur-IN', // Kashmiri Perso-Arabic fallback
+  sd: 'ur-IN',
+  doi: 'hi-IN',
+  mni: 'bn-IN',
+  brx: 'hi-IN',
+  sat: 'hi-IN',
+  ks: 'ur-IN',
 };
+
+export function subscribeVoicesChanged(callback: () => void): () => void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    return () => {};
+  }
+  // Trigger initial voice list hydration in Chromium/Safari
+  window.speechSynthesis.getVoices();
+  const handler = () => callback();
+  window.speechSynthesis.addEventListener?.('voiceschanged', handler);
+  return () => {
+    window.speechSynthesis.removeEventListener?.('voiceschanged', handler);
+  };
+}
 
 export function checkVoiceSupport(code: AppLanguage): VoiceSupport {
   const recognitionAvailable =
     typeof window !== 'undefined' &&
-    Boolean(
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition,
-    );
+    Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
-  const synthesisAvailable =
-    typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const synthesisAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const synthesisBcp47 = getBcp47ForLanguage(code);
+  const recognitionBcp47 = SPEECH_RECOGNITION_LANG_MAP[code] || synthesisBcp47;
 
   let matchedVoiceName: string | undefined;
+  let nativeVoiceFound = false;
 
   if (synthesisAvailable) {
-    const bcp47 = getBcp47ForLanguage(code);
-    const langPrefix = bcp47.split('-')[0].toLowerCase();
+    const langPrefix = synthesisBcp47.split('-')[0].toLowerCase();
     const voices = window.speechSynthesis.getVoices();
     const found = voices.find(
       (v) =>
-        v.lang.toLowerCase() === bcp47.toLowerCase() ||
-        v.lang.toLowerCase().startsWith(langPrefix),
+        v.lang.toLowerCase() === synthesisBcp47.toLowerCase() ||
+        v.lang.toLowerCase().split('-')[0] === langPrefix,
     );
     if (found) {
       matchedVoiceName = found.name;
+      nativeVoiceFound = true;
     }
   }
 
   return {
     recognitionAvailable,
+    nativeRecognitionSupported: recognitionAvailable && NATIVE_STT_LANGUAGES.has(code),
     synthesisAvailable,
+    nativeVoiceFound,
     matchedVoiceName,
+    recognitionBcp47,
+    synthesisBcp47,
   };
 }
 
@@ -79,10 +105,10 @@ export function checkVoiceSupport(code: AppLanguage): VoiceSupport {
 export function sanitizeTextForSpeech(text: string): string {
   if (!text) return '';
   return text
-    .replace(/[*_~`#]+/g, ' ') // remove markdown markers
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1') // link text
-    .replace(/[\u{1F300}-\u{1F9FF}]/gu, '') // remove emojis
-    .replace(/[\u{2600}-\u{26FF}]/gu, '') // symbols
+    .replace(/[*_~`#]+/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[\u{1F300}-\u{1F9FF}]/gu, '')
+    .replace(/[\u{2600}-\u{26FF}]/gu, '')
     .replace(/[\u{2700}-\u{27BF}]/gu, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -95,15 +121,16 @@ export function speakText(
     onStart?: () => void;
     onEnd?: () => void;
     onError?: (err: any) => void;
+    onUnsupportedVoice?: () => void;
     rate?: number;
     pitch?: number;
   },
 ): boolean {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    options?.onUnsupportedVoice?.();
     return false;
   }
 
-  // Cancel any ongoing speech
   window.speechSynthesis.cancel();
 
   const cleanText = sanitizeTextForSpeech(text);
@@ -115,26 +142,26 @@ export function speakText(
   utterance.rate = options?.rate ?? 0.95;
   utterance.pitch = options?.pitch ?? 1.0;
 
-  // Attempt to select the best matching voice
   const voices = window.speechSynthesis.getVoices();
   const langPrefix = bcp47.split('-')[0].toLowerCase();
 
-  const exactVoice = voices.find(
-    (v) => v.lang.toLowerCase() === bcp47.toLowerCase(),
-  );
-  const prefixVoice = voices.find((v) =>
-    v.lang.toLowerCase().startsWith(langPrefix),
-  );
-  const fallbackIndianVoice = voices.find((v) =>
-    v.lang.toLowerCase().includes('in') || v.name.toLowerCase().includes('india'),
-  );
+  const exactVoice = voices.find((v) => v.lang.toLowerCase() === bcp47.toLowerCase());
+  const prefixVoice = voices.find((v) => v.lang.toLowerCase().split('-')[0] === langPrefix);
+  // Only allow Hindi Devanagari fallback for Devanagari sibling languages if no direct voice installed
+  const isDevanagariSibling = ['mai', 'sa', 'kok', 'ne', 'doi', 'brx'].includes(code);
+  const devanagariFallback = isDevanagariSibling
+    ? voices.find((v) => v.lang.toLowerCase().startsWith('hi'))
+    : undefined;
 
   if (exactVoice) {
     utterance.voice = exactVoice;
   } else if (prefixVoice) {
     utterance.voice = prefixVoice;
-  } else if (fallbackIndianVoice) {
-    utterance.voice = fallbackIndianVoice;
+  } else if (devanagariFallback) {
+    utterance.voice = devanagariFallback;
+  } else if (voices.length > 0 && code !== 'en') {
+    // Let the caller know no native voice exists on this device (still set lang cleanly for OS engine)
+    options?.onUnsupportedVoice?.();
   }
 
   if (options?.onStart) utterance.onstart = options.onStart;
@@ -202,4 +229,3 @@ export function createSpeechRecognizer(
 
   return recognition;
 }
-

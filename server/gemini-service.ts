@@ -2,6 +2,12 @@ import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 import { PLANT_DATABASE, type PlantRecord } from '../artifacts/croplens/src/lib/plant-database.ts';
 import { searchPlantDatabase } from '../artifacts/croplens/src/lib/plant-search.ts';
 import { schemesService } from './schemes-service.ts';
+import { lookupMandiReferenceForAssistant } from './market-router.ts';
+import {
+  buildStrictMultilingualInstruction,
+  getBackendLanguageMeta,
+  normalizeLanguageCode,
+} from './language-utils.ts';
 
 let aiClient: GoogleGenAI | null = null;
 
@@ -26,7 +32,7 @@ function getGeminiClient(): GoogleGenAI {
 // Resilient helper with multi-model cascade, retry, and backoff
 async function generateWithRetry(contents: any, config?: any, maxAttempts = 2): Promise<string> {
   const ai = getGeminiClient();
-  const models = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
+  const models = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
   let lastError: any = null;
 
   const mergedConfig = {
@@ -318,14 +324,7 @@ export const SCHEDULED_LANGUAGE_PROMPTS: Record<string, string> = {
 };
 
 export function getLanguageInstruction(lang?: string): string {
-  const languageKey = lang || 'en';
-  if (languageKey === 'en') return SCHEDULED_LANGUAGE_PROMPTS.en;
-  const langName = SCHEDULED_LANGUAGE_NAMES[languageKey] || languageKey;
-  const scriptPrompt = SCHEDULED_LANGUAGE_PROMPTS[languageKey] || `Provide the response in ${langName}.`;
-
-  return `MANDATORY LANGUAGE DIRECTIVE:
-Respond completely in ${langName}. ${scriptPrompt}
-Use natural, farmer-friendly vernacular language. Do not switch to English unless a technical term, scientific botanical name (e.g. Mangifera indica, Solanum lycopersicum), proper noun, or unavailable chemical formulation genuinely requires it. All user-facing explanations, diagnoses, symptoms, treatments, prevention steps, advice, and instructions must be presented directly in ${langName}.`;
+  return buildStrictMultilingualInstruction(lang, 'agricultural intelligence and crop advisory');
 }
 
 // Comprehensive Global Crop & Agricultural Plant Taxonomy (18 Categories, Worldwide Coverage)
@@ -2645,53 +2644,81 @@ Provide selling, grading, and post-harvest economic advice for the farmer.`;
   };
 }
 
-// 6. Dynamic AI Agricultural Localization & Translation Engine
+const translationLruCache = new Map<string, string>();
+const MAX_TRANSLATION_CACHE = 2000;
+
+function getTranslationCacheKey(lang: string, text: string): string {
+  return `${lang}::${text}`;
+}
+
+function setTranslationCache(lang: string, text: string, translated: string): void {
+  if (translationLruCache.size >= MAX_TRANSLATION_CACHE) {
+    const first = translationLruCache.keys().next().value;
+    if (first) translationLruCache.delete(first);
+  }
+  translationLruCache.set(getTranslationCacheKey(lang, text), translated);
+}
+
+// 6. Dynamic AI Agricultural Localization & Translation Engine (Single + Batch with LRU Cache)
 export async function translateAgriculturalText(params: {
   text: string;
   targetLanguage: string;
   context?: string;
-}): Promise<{ translatedText: string; targetLanguage: string; originalText: string }> {
-  const { text, targetLanguage, context } = params;
+}): Promise<{ translatedText: string; targetLanguage: string; originalText: string; cached?: boolean }> {
+  const { text, context } = params;
+  const targetLanguage = normalizeLanguageCode(params.targetLanguage);
 
   if (!text || text.trim().length === 0 || targetLanguage === 'en') {
     return {
       translatedText: text || '',
       targetLanguage: targetLanguage || 'en',
       originalText: text || '',
+      cached: true,
     };
   }
 
-  const langName = SCHEDULED_LANGUAGE_NAMES[targetLanguage] || targetLanguage;
-  const scriptDirective = SCHEDULED_LANGUAGE_PROMPTS[targetLanguage] || `Provide output in ${langName}.`;
+  const trimmed = text.trim();
+  const cached = translationLruCache.get(getTranslationCacheKey(targetLanguage, trimmed));
+  if (cached) {
+    return {
+      translatedText: cached,
+      targetLanguage,
+      originalText: text,
+      cached: true,
+    };
+  }
 
+  const meta = getBackendLanguageMeta(targetLanguage);
   const systemInstruction = `You are Krishi Rakshak Agricultural Localization Engine.
-Your duty is to accurately localize agricultural guidance, crop information, diagnosis, or farmer query into ${langName}.
-${scriptDirective}
+${buildStrictMultilingualInstruction(targetLanguage, context || 'agricultural localization')}
 
-MANDATORY RULES:
-1. Preserve botanical / scientific Latin binomial names exactly (e.g. Mangifera indica, Solanum lycopersicum, Oryza sativa). Do NOT translate scientific names.
+MANDATORY TRANSLATION RULES:
+1. Preserve botanical / scientific Latin binomial names exactly (e.g. Mangifera indica, Solanum lycopersicum, Oryza sativa).
 2. Preserve chemical formulation names and active ingredients (e.g. Copper Oxychloride, Mancozeb, Imidacloprid, Chlorpyrifos, NPK, Urea).
-3. Preserve all numerical metrics and scientific units (°C, %, kg, quintal, acre, hectare, mm, km/h, pH).
-4. Preserve official Government Scheme names and standard acronyms (e.g. PM-KISAN, PMFBY, KCC, e-NAM, AIF).
-5. Preserve dates, times, and URLs verbatim.
-6. Do NOT invent or hallucinate information.
-7. Return ONLY the translated agricultural text without quotes, introductory text, or markdown code fences.`;
+3. Preserve ALL numerical values, prices, dates, times, URLs, and scientific units (°C, %, ₹, kg, quintal, acre, hectare, mm, km/h, pH, NDVI, EVI, NDWI, NDMI) verbatim.
+4. Preserve official Government Scheme names and standard acronyms (e.g. PM-KISAN, PMFBY, KCC, e-NAM, AIF, APMC, ICAR, IMD, KVK).
+5. Do NOT invent or alter meaning. Return ONLY the translated ${meta.displayLabel} text without quotes or markdown fences.`;
 
-  const userPrompt = `${context ? `Agricultural Context: ${context}\n` : ''}Text to translate into ${langName}:
+  const userPrompt = `${context ? `Agricultural Context: ${context}\n` : ''}Text to translate into ${meta.displayLabel}:
 """
-${text}
+${trimmed}
 """`;
 
   try {
     const translated = await generateWithRetry(userPrompt, {
       systemInstruction,
-      temperature: 0.2,
+      temperature: 0.15,
     });
     const cleaned = translated.replace(/^["']|["']$/g, '').trim();
+    const finalOut = cleaned || text;
+    if (cleaned) {
+      setTranslationCache(targetLanguage, trimmed, finalOut);
+    }
     return {
-      translatedText: cleaned || text,
+      translatedText: finalOut,
       targetLanguage,
       originalText: text,
+      cached: false,
     };
   } catch (err) {
     console.warn(`Translation to ${targetLanguage} failed, falling back to original:`, err);
@@ -2699,7 +2726,625 @@ ${text}
       translatedText: text,
       targetLanguage,
       originalText: text,
+      cached: false,
     };
   }
 }
+
+export async function translateAgriculturalBatch(params: {
+  texts: string[];
+  targetLanguage: string;
+  context?: string;
+}): Promise<{ translations: string[]; targetLanguage: string; cacheHits: number }> {
+  const targetLanguage = normalizeLanguageCode(params.targetLanguage);
+  const rawList = Array.isArray(params.texts) ? params.texts.slice(0, 40) : [];
+
+  if (targetLanguage === 'en' || rawList.length === 0) {
+    return {
+      translations: rawList,
+      targetLanguage,
+      cacheHits: rawList.length,
+    };
+  }
+
+  const output: string[] = new Array(rawList.length);
+  const missingIdx: number[] = [];
+  const missingItems: Array<{ i: number; text: string }> = [];
+  let cacheHits = 0;
+
+  for (let i = 0; i < rawList.length; i++) {
+    const txt = String(rawList[i] ?? '').trim();
+    if (!txt) {
+      output[i] = '';
+      cacheHits++;
+      continue;
+    }
+    const cached = translationLruCache.get(getTranslationCacheKey(targetLanguage, txt));
+    if (cached) {
+      output[i] = cached;
+      cacheHits++;
+    } else {
+      missingIdx.push(i);
+      missingItems.push({ i, text: txt.slice(0, 1500) });
+    }
+  }
+
+  if (missingItems.length === 0) {
+    return { translations: output, targetLanguage, cacheHits };
+  }
+
+  const meta = getBackendLanguageMeta(targetLanguage);
+  const systemInstruction = `You are Krishi Rakshak Agricultural Batch Localization Engine.
+${buildStrictMultilingualInstruction(targetLanguage, params.context || 'agricultural UI and dynamic content')}
+Rules:
+1. Translate EVERY item accurately into natural, farmer-friendly ${meta.displayLabel}.
+2. Preserve ALL numbers, prices (₹), units (°C, %, kg, quintal, acre, hectare, mm, NDVI), scientific binomials, chemical active ingredients, URLs, and official acronyms (PM-KISAN, PMFBY, KCC, APMC, e-NAM, ICAR, IMD, KVK).
+3. Return ONLY a valid JSON array of objects: [{"i": <index>, "t": "<translated text>"}]. No markdown fences or extra commentary.`;
+
+  const userPrompt = `Context: ${params.context || 'Indian agricultural platform'}
+Items to translate into ${meta.displayLabel}:
+${JSON.stringify(missingItems)}`;
+
+  try {
+    const raw = await generateWithRetry(userPrompt, {
+      systemInstruction,
+      temperature: 0.15,
+      responseMimeType: 'application/json',
+    });
+    const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    const parsed = JSON.parse(cleaned) as Array<{ i: number; t: string }>;
+    const byIndex = new Map<number, string>();
+    if (Array.isArray(parsed)) {
+      for (const entry of parsed) {
+        if (entry && typeof entry.i === 'number' && typeof entry.t === 'string' && entry.t.trim()) {
+          byIndex.set(entry.i, entry.t.trim());
+        }
+      }
+    }
+    for (const item of missingItems) {
+      const tr = byIndex.get(item.i) || item.text;
+      output[item.i] = tr;
+      if (tr !== item.text) {
+        setTranslationCache(targetLanguage, item.text, tr);
+      }
+    }
+  } catch (err) {
+    console.warn(`[Batch Translate] Failed for ${targetLanguage}:`, err);
+    for (const item of missingItems) {
+      output[item.i] = item.text;
+    }
+  }
+
+  return { translations: output, targetLanguage, cacheHits };
+}
+
+export interface MarketplaceAssistantMandiRecord {
+  marketName: string;
+  district: string;
+  state: string;
+  variety: string;
+  minimumPrice: number;
+  modalPrice: number;
+  maximumPrice: number;
+  unit: string;
+  date: string;
+  sourceType: 'live_agmarknet' | 'neon_historical_db' | 'historical_reference';
+}
+
+export interface MarketplaceAssistantResponse {
+  aiPowered: boolean;
+  modelUsed: string;
+  analyzedInput: {
+    cropName: string;
+    quotedPrice: number;
+    unit: string;
+    quality: string;
+    district: string;
+    state: string;
+    mandi?: string;
+    question?: string;
+  };
+  // 1. Quoted Price Analysis
+  quotedPriceAnalysis: {
+    verdict: 'below_benchmark' | 'competitive' | 'above_benchmark' | 'insufficient_data';
+    normalizedPerQuintalInr: number | null;
+    summary: string;
+  };
+  // 2. Available Mandi Comparison (strictly server-supplied records, never invented)
+  availableMandiComparison: {
+    verifiedLiveAvailable: boolean;
+    records: MarketplaceAssistantMandiRecord[];
+    comparisonSummary: string;
+  };
+  // 3. Historical Price Context
+  historicalPriceContext: {
+    summary: string;
+    seasonalFactors: string[];
+  };
+  // 4. Quality Considerations (AI explanation)
+  qualityConsiderations: string[];
+  // 5. Transportation Considerations (AI explanation)
+  transportationConsiderations: string[];
+  // 6. Selling Suggestions (AI explanation)
+  sellingSuggestions: string[];
+  // 7. Data Source and Last Updated
+  dataSourceAndLastUpdated: {
+    source: string;
+    isLive: boolean;
+    lastUpdated: string;
+    disclaimer: string;
+  };
+  // Legacy convenience aliases
+  summary: string;
+  priceVerdict: 'below_benchmark' | 'competitive' | 'above_benchmark' | 'insufficient_data';
+  disclaimer: string;
+}
+
+function normalizeQuotedPricePerQuintal(price: number, unit: string): number | null {
+  const u = (unit || '').toLowerCase().trim();
+  if (!Number.isFinite(price) || price <= 0) return null;
+  if (u === 'quintal') return Math.round(price);
+  if (u === 'kg') return Math.round(price * 100);
+  if (u === 'tonne' || u === 'ton') return Math.round(price / 10);
+  if (u === 'bag') return Math.round(price * 2); // standard 50kg bag = 0.5 quintal
+  if (u === 'crate') return Math.round(price * 4); // typical 25kg crate = 0.25 quintal
+  return null;
+}
+
+async function callWithTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+// 7. Interactive Marketplace AI Agricultural Price Assistant (7-Section Structured Gemini Analysis)
+export async function getMarketplacePriceAssistantResponse(params: {
+  cropName: string;
+  quotedPrice: number;
+  unit: string;
+  quality: string;
+  district: string;
+  state: string;
+  mandi?: string;
+  question?: string;
+  quantity?: number;
+  listingsSummary?: Array<{
+    name: string;
+    pricePerUnit: number;
+    unit: string;
+    district: string;
+    qualityGrade: string;
+  }>;
+  userRole?: 'farmer' | 'buyer' | 'wholesaler';
+  language?: string;
+}): Promise<MarketplaceAssistantResponse> {
+  const cropName = params.cropName.trim();
+  const quotedPrice = Number(params.quotedPrice);
+  const unit = (params.unit || 'quintal').trim().toLowerCase();
+  const quality = (params.quality || 'Grade A').trim();
+  const district = params.district.trim();
+  const state = params.state.trim();
+  const mandi = (params.mandi || '').trim();
+  const optionalQuestion = (params.question || '').trim();
+  const userRole = params.userRole || 'farmer';
+  const language = params.language || 'en';
+  const listingsSummary = Array.isArray(params.listingsSummary) ? params.listingsSummary.slice(0, 6) : [];
+
+  const effectiveQuestion =
+    optionalQuestion ||
+    `Evaluate whether ₹${quotedPrice.toLocaleString('en-IN')} per ${unit} for ${quality} ${cropName} in ${mandi || district}, ${state} is reasonable, and outline quality, transport, and selling considerations.`;
+
+  // Server-side mandi lookup for the exact crop, district, state, and mandi requested
+  const mandiLookup = await lookupMandiReferenceForAssistant({
+    cropName,
+    district,
+    state,
+    mandi,
+  });
+
+  const normalizedPerQuintal = normalizeQuotedPricePerQuintal(quotedPrice, unit);
+
+  // Deterministic verdict calculation based strictly on supplied server records
+  let computedVerdict: 'below_benchmark' | 'competitive' | 'above_benchmark' | 'insufficient_data' =
+    'insufficient_data';
+  if (normalizedPerQuintal !== null && mandiLookup.records.length > 0) {
+    const quintalRecords = mandiLookup.records.filter((r) => r.unit.toLowerCase().includes('quintal'));
+    if (quintalRecords.length > 0) {
+      const avgModal =
+        quintalRecords.reduce((acc, r) => acc + r.modalPrice, 0) / quintalRecords.length;
+      if (normalizedPerQuintal < avgModal * 0.9) computedVerdict = 'below_benchmark';
+      else if (normalizedPerQuintal > avgModal * 1.12) computedVerdict = 'above_benchmark';
+      else computedVerdict = 'competitive';
+    }
+  }
+
+  const langInstruction = getLanguageInstruction(language);
+
+  const systemInstruction = `${BASE_AGRICULTURE_SYSTEM_PROMPT}
+${langInstruction}
+You are the KRISHI RAKSHAK 2.0 AI Agricultural Price Assistant for Indian farmers, buyers, and wholesalers.
+
+NON-NEGOTIABLE INTEGRITY RULES:
+1. NEVER invent, guess, or fabricate today's live mandi auction prices, modal rates, arrival volumes, or MSP numbers.
+2. ONLY cite market figures that are explicitly present in the supplied "serverMandiData" JSON below.
+3. If "verifiedLiveAvailable" is false, you MUST clearly state that live mandi auction data could not be confirmed right now, and clearly distinguish any historical reference benchmark from live spot auction rates.
+4. If "serverMandiData.records" is empty, explicitly inform the farmer that no verified mandi price records are available for this crop right now, and still give practical, crop-specific quality, transportation, and selling guidance.
+5. NEVER guarantee future prices, profits, or assured sales.
+6. Clearly separate verified market facts from AI advisory explanations.
+7. Be practical, concise, respectful, and tailored to Indian agriculture (${district}, ${state}, ${userRole} perspective).`;
+
+  const userPrompt = JSON.stringify(
+    {
+      farmerInput: {
+        role: userRole,
+        cropName,
+        quotedPriceInr: quotedPrice,
+        measurementUnit: unit,
+        normalizedPerQuintalInr: normalizedPerQuintal,
+        cropQuality: quality,
+        district,
+        state,
+        mandiOrMarket: mandi || 'Not specified',
+        question: effectiveQuestion,
+      },
+      serverMandiData: {
+        verifiedLiveAvailable: mandiLookup.verifiedDataAvailable,
+        isLive: mandiLookup.isLive,
+        dataSource: mandiLookup.dataSource,
+        lastUpdated: mandiLookup.lastUpdated,
+        historicalSummary: mandiLookup.historicalSummary,
+        records: mandiLookup.records,
+      },
+      computedReferenceVerdict: computedVerdict,
+      marketplaceListingsSample: listingsSummary,
+    },
+    null,
+    2,
+  );
+
+  const responseSchema = {
+    type: Type.OBJECT,
+    properties: {
+      quotedPriceSummary: {
+        type: Type.STRING,
+        description:
+          '2-3 clear sentences evaluating the quoted price relative to supplied data (or stating clearly that live mandi rates are not confirmed).',
+      },
+      mandiComparisonSummary: {
+        type: Type.STRING,
+        description:
+          '1-3 sentences comparing the supplied mandi records (distinguishing live vs historical reference, or stating none available).',
+      },
+      historicalContextSummary: {
+        type: Type.STRING,
+        description:
+          '2 sentences explaining historical price context and seasonal demand-supply patterns without inventing fake numbers.',
+      },
+      seasonalFactors: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description: '2-3 concise seasonal or supply-chain factors affecting this crop.',
+      },
+      qualityConsiderations: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description:
+          '2-3 specific practical points on how crop quality, grading, moisture, sorting, and shelf life affect realized price for this crop.',
+      },
+      transportationConsiderations: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description:
+          '2-3 specific practical points on freight economics, loading/unloading, transit shrinkage, and APMC distance.',
+      },
+      sellingSuggestions: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+        description:
+          '3 actionable, realistic selling or negotiation suggestions for this farmer/user without promising future profits.',
+      },
+      disclaimer: {
+        type: Type.STRING,
+        description:
+          'Clear reminder separating market data from AI explanation and stating live mandi rates vary daily with no future price guarantee.',
+      },
+    },
+    required: [
+      'quotedPriceSummary',
+      'mandiComparisonSummary',
+      'historicalContextSummary',
+      'seasonalFactors',
+      'qualityConsiderations',
+      'transportationConsiderations',
+      'sellingSuggestions',
+      'disclaimer',
+    ],
+  };
+
+  const ai = getGeminiClient();
+  const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
+  let responseText = '';
+  let modelUsed = '';
+  let lastErr: any = null;
+
+  for (const model of candidateModels) {
+    try {
+      const res = await callWithTimeout(
+        ai.models.generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        }),
+        22_000,
+        `Gemini (${model})`,
+      );
+      if (res.text && res.text.trim()) {
+        responseText = res.text;
+        modelUsed = model;
+        break;
+      }
+      lastErr = new Error(`Empty response returned by ${model}`);
+    } catch (err: any) {
+      lastErr = err;
+      console.warn(`[MarketAssistant] Model ${model} failed:`, err?.message || err);
+    }
+  }
+
+  if (!responseText) {
+    throw new Error(
+      lastErr?.message ||
+        'AI Price Assistant could not reach Gemini right now. Please check GEMINI_API_KEY configuration and try again.',
+    );
+  }
+
+  const cleaned = responseText.replace(/```json\s*/gi, '').replace(/```\s*$/gi, '').trim();
+  let parsed: any;
+  try {
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new Error('AI Price Assistant received an unreadable response from Gemini. Please retry.');
+  }
+
+  const quotedSummary =
+    typeof parsed.quotedPriceSummary === 'string' && parsed.quotedPriceSummary.trim()
+      ? parsed.quotedPriceSummary.trim()
+      : `Evaluation completed for ${cropName} quoted at ₹${quotedPrice.toLocaleString('en-IN')}/${unit}.`;
+
+  const mandiSummary =
+    typeof parsed.mandiComparisonSummary === 'string' && parsed.mandiComparisonSummary.trim()
+      ? parsed.mandiComparisonSummary.trim()
+      : mandiLookup.historicalSummary;
+
+  const historicalSummary =
+    typeof parsed.historicalContextSummary === 'string' && parsed.historicalContextSummary.trim()
+      ? parsed.historicalContextSummary.trim()
+      : mandiLookup.historicalSummary;
+
+  const seasonalFactors =
+    Array.isArray(parsed.seasonalFactors) && parsed.seasonalFactors.length > 0
+      ? parsed.seasonalFactors.map(String).slice(0, 4)
+      : ['Regional arrival volume and seasonal harvest timing strongly influence local spot auctions.'];
+
+  const qualityConsiderations =
+    Array.isArray(parsed.qualityConsiderations) && parsed.qualityConsiderations.length > 0
+      ? parsed.qualityConsiderations.map(String).slice(0, 4)
+      : ['Uniform grading, cleanliness, and low damage/moisture improve buyer confidence during auction.'];
+
+  const transportationConsiderations =
+    Array.isArray(parsed.transportationConsiderations) && parsed.transportationConsiderations.length > 0
+      ? parsed.transportationConsiderations.map(String).slice(0, 4)
+      : ['Compare net realization after subtracting per-quintal freight, hamali, and mandi fees.'];
+
+  const sellingSuggestions =
+    Array.isArray(parsed.sellingSuggestions) && parsed.sellingSuggestions.length > 0
+      ? parsed.sellingSuggestions.map(String).slice(0, 4)
+      : ['Confirm today’s live auction rate at your nearest APMC or e-NAM yard before committing your lot.'];
+
+  const disclaimer =
+    typeof parsed.disclaimer === 'string' && parsed.disclaimer.trim()
+      ? parsed.disclaimer.trim()
+      : 'Advisory notice: Market data and AI explanations are provided for decision support only. Live mandi auction prices fluctuate daily and future prices or profits cannot be guaranteed.';
+
+  return {
+    aiPowered: true,
+    modelUsed,
+    analyzedInput: {
+      cropName,
+      quotedPrice,
+      unit,
+      quality,
+      district,
+      state,
+      ...(mandi ? { mandi } : {}),
+      ...(optionalQuestion ? { question: optionalQuestion } : {}),
+    },
+    quotedPriceAnalysis: {
+      verdict: computedVerdict,
+      normalizedPerQuintalInr: normalizedPerQuintal,
+      summary: quotedSummary,
+    },
+    availableMandiComparison: {
+      verifiedLiveAvailable: mandiLookup.verifiedDataAvailable,
+      records: mandiLookup.records,
+      comparisonSummary: mandiSummary,
+    },
+    historicalPriceContext: {
+      summary: historicalSummary,
+      seasonalFactors,
+    },
+    qualityConsiderations,
+    transportationConsiderations,
+    sellingSuggestions,
+    dataSourceAndLastUpdated: {
+      source: mandiLookup.dataSource,
+      isLive: mandiLookup.isLive,
+      lastUpdated: mandiLookup.lastUpdated,
+      disclaimer,
+    },
+    summary: quotedSummary,
+    priceVerdict: computedVerdict,
+    disclaimer,
+  };
+}
+
+export interface ForecastExplanationResponse {
+  plainLanguageSummary: string;
+  keyDrivers: string[];
+  practicalSellingConsiderations: string[];
+  risksAndUncertainty: string;
+  disclaimer: string;
+}
+
+export async function explainPriceForecast(params: {
+  cropName: string;
+  marketName: string;
+  district: string;
+  state: string;
+  horizonDays: number;
+  latestObservedPrice: number;
+  predictedEndPrice: number;
+  predictedRange: { min: number; max: number };
+  trendDirection: 'upward' | 'downward' | 'stable';
+  expectedChangePct: number;
+  selectedModel: string;
+  dataOrigin: string;
+  influencingFactors: string[];
+  holdoutMapePct?: number;
+  language?: string;
+}): Promise<ForecastExplanationResponse> {
+  const {
+    cropName,
+    marketName,
+    district,
+    state,
+    horizonDays,
+    latestObservedPrice,
+    predictedEndPrice,
+    predictedRange,
+    trendDirection,
+    expectedChangePct,
+    selectedModel,
+    dataOrigin,
+    influencingFactors,
+    holdoutMapePct,
+    language = 'en',
+  } = params;
+
+  const langInstruction = getLanguageInstruction(language);
+
+  const systemInstruction = `${BASE_AGRICULTURE_SYSTEM_PROMPT}
+${langInstruction}
+You are explaining a statistical crop price forecast to an Indian farmer in clear, respectful, beginner-friendly language.
+
+CRITICAL INTEGRITY RULES:
+1. NEVER invent, alter, or fabricate new price numbers. ONLY cite the exact numbers given in the input.
+2. NEVER promise profits or guarantee future market prices.
+3. Explicitly note uncertainty bands and practical factors like crop grade, moisture, transport cost, and sudden weather/arrival changes.
+
+Return ONLY valid JSON matching this schema:
+{
+  "plainLanguageSummary": "2-3 simple sentences explaining what the statistical model shows for the next ${horizonDays} days.",
+  "keyDrivers": ["2-3 concise bullet points summarizing the supplied data drivers"],
+  "practicalSellingConsiderations": ["2-3 practical considerations comparing immediate sale vs staggered selling, grading, and transport costs"],
+  "risksAndUncertainty": "1-2 sentences explaining the uncertainty range and what could cause actual mandi prices to differ.",
+  "disclaimer": "Clear reminder that this is a statistical estimate for decision support, not a price guarantee."
+}`;
+
+  const userPrompt = JSON.stringify({
+    cropName,
+    marketName,
+    location: `${district}, ${state}`,
+    horizonDays,
+    latestObservedPriceInrPerQuintal: latestObservedPrice,
+    predictedEndPriceInrPerQuintal: predictedEndPrice,
+    uncertaintyRangeInrPerQuintal: predictedRange,
+    trendDirection,
+    expectedChangePct,
+    selectedModel,
+    holdoutMapePct,
+    dataOrigin,
+    influencingFactors,
+  });
+
+  let parsed: any = null;
+  try {
+    const ai = getGeminiClient();
+    const candidateModels = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
+    let responseText = '';
+    for (const model of candidateModels) {
+      try {
+        const res = await ai.models.generateContent({
+          model,
+          contents: userPrompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        });
+        if (res.text && res.text.trim()) {
+          responseText = res.text;
+          break;
+        }
+      } catch {
+        // try next fallback model
+      }
+    }
+    if (responseText) {
+      const cleaned = responseText.replace(/```json\s*/gi, '').replace(/```\s*$/gi, '').trim();
+      parsed = JSON.parse(cleaned);
+    }
+  } catch (err) {
+    console.warn('Gemini forecast explainer fallback triggered:', err);
+  }
+
+  const dirText =
+    trendDirection === 'upward'
+      ? `a modest upward move (+${expectedChangePct}%)`
+      : trendDirection === 'downward'
+      ? `a softening downward move (${expectedChangePct}%)`
+      : `a broadly stable trend (${expectedChangePct >= 0 ? '+' : ''}${expectedChangePct}%)`;
+
+  return {
+    plainLanguageSummary:
+      typeof parsed?.plainLanguageSummary === 'string' && parsed.plainLanguageSummary.trim()
+        ? parsed.plainLanguageSummary.trim()
+        : `For ${cropName} at ${marketName} (${district}, ${state}), the walk-forward validated ${selectedModel} model projects ${dirText} over the next ${horizonDays} days — from ₹${latestObservedPrice.toLocaleString('en-IN')} toward ₹${predictedEndPrice.toLocaleString('en-IN')} per quintal, within an 80% uncertainty band of ₹${predictedRange.min.toLocaleString('en-IN')} to ₹${predictedRange.max.toLocaleString('en-IN')}.`,
+    keyDrivers:
+      Array.isArray(parsed?.keyDrivers) && parsed.keyDrivers.length > 0
+        ? parsed.keyDrivers.map(String)
+        : influencingFactors.slice(0, 3),
+    practicalSellingConsiderations:
+      Array.isArray(parsed?.practicalSellingConsiderations) && parsed.practicalSellingConsiderations.length > 0
+        ? parsed.practicalSellingConsiderations.map(String)
+        : [
+            'Compare net realization after deducting freight, loading, and mandi commission rather than relying only on headline prices.',
+            'For perishable vegetables or fruits, factor in post-harvest weight loss before delaying sale.',
+            'Grade and clean produce uniformly to capture the upper end of the mandi auction range.',
+          ],
+    risksAndUncertainty:
+      typeof parsed?.risksAndUncertainty === 'string' && parsed.risksAndUncertainty.trim()
+        ? parsed.risksAndUncertainty.trim()
+        : `Actual auction rates can fall anywhere inside or outside ₹${predictedRange.min.toLocaleString('en-IN')}–₹${predictedRange.max.toLocaleString('en-IN')}/quintal if unseasonal rain, highway disruptions, or sudden arrival surges occur.`,
+    disclaimer:
+      typeof parsed?.disclaimer === 'string' && parsed.disclaimer.trim()
+        ? parsed.disclaimer.trim()
+        : 'Advisory notice: This explanation summarizes a statistical time-series forecast and is not a guarantee of future mandi prices.',
+  };
+}
+
+
 

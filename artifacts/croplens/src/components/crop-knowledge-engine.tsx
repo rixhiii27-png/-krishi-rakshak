@@ -1,36 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search,
   Mic,
   MicOff,
   Sprout,
-  Leaf,
-  Layers,
   Database,
   Sparkles,
   ChevronRight,
-  BookOpen,
   Info,
   ExternalLink,
   ShieldCheck,
   CheckCircle2,
-  AlertTriangle,
   Droplets,
   Thermometer,
-  SunMedium,
-  Wind,
-  Globe2,
   Calendar,
   Volume2,
   X,
   Clock,
-  Filter,
   Activity,
-  ArrowRight,
   Bug,
   RefreshCw,
-  Share2,
-  WifiOff,
+  Languages,
 } from 'lucide-react';
 import {
   searchCropsKnowledge,
@@ -48,18 +38,88 @@ import {
   toggleFavoriteCropId,
 } from '@/lib/crop-knowledge-client';
 import { useI18n } from '@/components/i18n-context';
-import { speakText } from '@/lib/voice';
+import { LANGUAGE_OPTIONS, type AppLanguage } from '@/lib/locales/types';
+import { speakText, SPEECH_RECOGNITION_LANG_MAP, getBcp47ForLanguage } from '@/lib/voice';
+import {
+  getLocalizedCropCategory,
+  getLocalizedCropName,
+  getLocalizedCropStatus,
+  getLocalizedTaxonomicRank,
+  isPlaceholderLocalName,
+  LANG_FULL_NAME_MAP,
+  sanitizeNativeLocalName,
+} from '@/lib/dynamic-translator';
+import { translateDynamicBatch } from '@/lib/use-dynamic-translation';
 
 interface CropKnowledgeEngineProps {
   onSelectCropForDiagnosis?: (cropName: string) => void;
   onSelectCropForTracker?: (cropName: string) => void;
 }
 
+interface TranslatedCropProfile {
+  commonName?: string;
+  description?: string;
+  growthHabit?: string;
+  season?: string;
+  climate?: string;
+  soil?: string;
+  sowingInformation?: string;
+  harvestingInformation?: string;
+  nutrientRequirements?: string;
+  irrigationConsiderations?: string;
+  waterRequirements?: string;
+  uses?: string[];
+  farmerTips?: string[];
+  diseases?: Array<{
+    name: string;
+    category: string;
+    symptoms: string[];
+    treatmentGuidance: string[];
+  }>;
+}
+
+const FULL_NAME_TO_CODE: Record<string, AppLanguage> = Object.entries(LANG_FULL_NAME_MAP).reduce(
+  (acc, [code, full]) => {
+    acc[full.toLowerCase()] = code as AppLanguage;
+    return acc;
+  },
+  {} as Record<string, AppLanguage>,
+);
+
+const LANG_LABEL_BY_CODE: Record<string, string> = LANGUAGE_OPTIONS.reduce(
+  (acc, opt) => {
+    acc[opt.code.toLowerCase()] = `${opt.native} (${opt.english})`;
+    return acc;
+  },
+  {} as Record<string, string>,
+);
+
+function resolveStaticNativeName(
+  crop: { commonName: string; localNameInRequestedLanguage?: string; localNames?: Record<string, string> },
+  lang: AppLanguage,
+): string | undefined {
+  if (lang === 'en') return crop.commonName;
+  if (crop.localNameInRequestedLanguage) {
+    const cleaned = sanitizeNativeLocalName(crop.localNameInRequestedLanguage, lang, crop.commonName);
+    if (cleaned) return cleaned;
+  }
+  if (crop.localNames) {
+    const fullKey = LANG_FULL_NAME_MAP[lang];
+    const raw = crop.localNames[lang] || (fullKey ? crop.localNames[fullKey] : undefined);
+    const cleaned = sanitizeNativeLocalName(raw, lang, crop.commonName);
+    if (cleaned) return cleaned;
+  }
+  const dictName = getLocalizedCropName(crop.commonName, lang);
+  if (dictName && dictName.toLowerCase() !== crop.commonName.toLowerCase()) {
+    return dictName;
+  }
+  return undefined;
+}
+
 export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
   onSelectCropForDiagnosis,
-  onSelectCropForTracker,
 }) => {
-  const { language } = useI18n();
+  const { language, t, formatNumber } = useI18n();
 
   // Search & Filter State
   const [searchTerm, setSearchTerm] = useState('');
@@ -72,6 +132,9 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [categories, setCategories] = useState<CropCategorySummary[]>([]);
 
+  // Live dynamic translation cache for visible crop card names not found in static dictionary
+  const [dynamicCardNames, setDynamicCardNames] = useState<Record<string, string>>({});
+
   // Voice Search State
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
@@ -81,6 +144,9 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
   const [detailedCrop, setDetailedCrop] = useState<CropDetailedRecord | null>(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [detailTab, setDetailTab] = useState<'overview' | 'cultivation' | 'management' | 'pests' | 'languages' | 'sources'>('overview');
+  const [translatedProfile, setTranslatedProfile] = useState<TranslatedCropProfile | null>(null);
+  const [isTranslatingProfile, setIsTranslatingProfile] = useState(false);
+  const [showOriginalProfile, setShowOriginalProfile] = useState(false);
 
   // Stats & Health Report Modal
   const [isStatsModalOpen, setIsStatsModalOpen] = useState(false);
@@ -89,40 +155,21 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
 
   // Offline Cached & Favorites
   const [recentCrops, setRecentCrops] = useState<CropDetailedRecord[]>([]);
-  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [, setFavoriteIds] = useState<string[]>([]);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
 
   // Debounce ref
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Load categories & initial popular crops on mount, and subscribe to catalog upgrade
-  useEffect(() => {
-    fetchCropCategories().then((cats) => {
-      if (cats && cats.length > 0) setCategories(cats);
-    });
-    setRecentCrops(getOfflineCachedCrops().slice(0, 6));
-    setFavoriteIds(getFavoriteCropIds());
-    performSearch('', 'all', false);
-
-    const unsubscribe = subscribeToDatabaseUpdates((newStats) => {
-      setActualTotalRecords(newStats.totalRecords);
-      fetchCropCategories().then((cats) => {
-        if (cats && cats.length > 0) setCategories(cats);
-      });
-      performSearch(searchTerm, selectedCategory, onlyAgroCrops);
-    });
-
-    return () => unsubscribe();
-  }, []);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Search execution (100% Offline Local Engine)
-  const performSearch = async (queryText: string, cat: string, onlyAgro: boolean) => {
+  const performSearch = async (queryText: string, cat: string, onlyAgro: boolean, langOverride?: AppLanguage) => {
+    const activeLang = langOverride || language;
     setIsLoading(true);
     try {
       const res = await searchCropsKnowledge({
         q: queryText,
         category: cat === 'all' ? undefined : cat,
-        language: language,
+        language: activeLang,
         limit: 24,
         onlyWithAgronomicData: onlyAgro,
       });
@@ -144,6 +191,204 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // Load categories & initial popular crops on mount, and subscribe to catalog upgrade
+  useEffect(() => {
+    fetchCropCategories().then((cats) => {
+      if (cats && cats.length > 0) setCategories(cats);
+    });
+    setRecentCrops(getOfflineCachedCrops().slice(0, 6));
+    setFavoriteIds(getFavoriteCropIds());
+    performSearch('', 'all', false, language);
+
+    const unsubscribe = subscribeToDatabaseUpdates((newStats) => {
+      setActualTotalRecords(newStats.totalRecords);
+      fetchCropCategories().then((cats) => {
+        if (cats && cats.length > 0) setCategories(cats);
+      });
+      performSearch(searchTerm, selectedCategory, onlyAgroCrops);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  // Immediately re-run search & refresh native names whenever global language changes
+  useEffect(() => {
+    setDynamicCardNames({});
+    performSearch(searchTerm, selectedCategory, onlyAgroCrops, language);
+  }, [language]);
+
+  // Batch-translate visible crop card common names that lack static localizations
+  useEffect(() => {
+    if (language === 'en') {
+      setDynamicCardNames({});
+      return;
+    }
+
+    const candidates: Array<{ id: string; text: string }> = [];
+    const seenIds = new Set<string>();
+
+    for (const crop of results) {
+      if (seenIds.has(crop.id)) continue;
+      const staticName = resolveStaticNativeName(crop, language);
+      if (!staticName && crop.commonName) {
+        seenIds.add(crop.id);
+        candidates.push({ id: crop.id, text: crop.commonName });
+      }
+    }
+    for (const crop of recentCrops) {
+      if (seenIds.has(crop.id)) continue;
+      const staticName = resolveStaticNativeName(crop, language);
+      if (!staticName && crop.commonName) {
+        seenIds.add(crop.id);
+        candidates.push({ id: crop.id, text: crop.commonName });
+      }
+    }
+
+    if (candidates.length === 0) return;
+
+    let cancelled = false;
+    translateDynamicBatch(
+      candidates.map((c) => c.text),
+      language,
+      'agricultural crop and botanical common name (translate into natural regional script; do NOT translate scientific Latin binomial names)',
+    ).then((translatedList) => {
+      if (cancelled) return;
+      const nextMap: Record<string, string> = {};
+      candidates.forEach((c, idx) => {
+        const tr = translatedList[idx]?.trim();
+        if (tr && tr.toLowerCase() !== c.text.toLowerCase()) {
+          nextMap[c.id] = tr;
+        }
+      });
+      setDynamicCardNames((prev) => ({ ...prev, ...nextMap }));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [results, recentCrops, language]);
+
+  // Batch-translate opened CropDetailedRecord fields into the active language (cached, preserving Latin names & units)
+  useEffect(() => {
+    setShowOriginalProfile(false);
+    if (!detailedCrop || language === 'en') {
+      setTranslatedProfile(null);
+      setIsTranslatingProfile(false);
+      return;
+    }
+
+    let cancelled = false;
+    const stringsToTranslate: string[] = [];
+    const slots: Array<{ key: string; subIndex?: number; field?: string }> = [];
+
+    const pushSlot = (val: string | undefined, key: string, subIndex?: number, field?: string) => {
+      const trimmed = (val || '').trim();
+      if (!trimmed) return;
+      slots.push({ key, subIndex, field });
+      stringsToTranslate.push(trimmed);
+    };
+
+    const staticName = resolveStaticNativeName(detailedCrop, language);
+    if (!staticName) {
+      pushSlot(detailedCrop.commonName, 'commonName');
+    }
+
+    pushSlot(detailedCrop.description, 'description');
+    pushSlot(detailedCrop.growthHabit, 'growthHabit');
+    pushSlot(detailedCrop.season, 'season');
+    pushSlot(detailedCrop.climate, 'climate');
+    pushSlot(detailedCrop.soilRequirements || detailedCrop.soil, 'soil');
+    pushSlot(detailedCrop.sowingInformation, 'sowingInformation');
+    pushSlot(detailedCrop.harvestingInformation, 'harvestingInformation');
+    pushSlot(detailedCrop.nutrientRequirements, 'nutrientRequirements');
+    pushSlot(detailedCrop.irrigationConsiderations, 'irrigationConsiderations');
+    pushSlot(detailedCrop.waterRequirements, 'waterRequirements');
+
+    (detailedCrop.uses || []).forEach((u, i) => pushSlot(u, 'uses', i));
+    (detailedCrop.farmerTips || []).forEach((tip, i) => pushSlot(tip, 'farmerTips', i));
+
+    const diseasesList = detailedCrop.commonDiseases || detailedCrop.diseases || [];
+    diseasesList.forEach((d, i) => {
+      pushSlot(d.name, 'disease', i, 'name');
+      pushSlot(d.category, 'disease', i, 'category');
+      if (d.symptoms?.length) pushSlot(d.symptoms.join('; '), 'disease', i, 'symptoms');
+      if (d.treatmentGuidance?.length) pushSlot(d.treatmentGuidance.join('; '), 'disease', i, 'treatmentGuidance');
+    });
+
+    if (stringsToTranslate.length === 0) {
+      setTranslatedProfile(staticName ? { commonName: staticName } : null);
+      return;
+    }
+
+    setIsTranslatingProfile(true);
+    translateDynamicBatch(
+      stringsToTranslate,
+      language,
+      'agronomic crop guide and plant pathology profile (preserve all Latin scientific names, family/genus names, pH numbers, °C temperatures, mm rainfall, and kg/ha units unchanged)',
+    )
+      .then((translated) => {
+        if (cancelled) return;
+        const profile: TranslatedCropProfile = {
+          commonName: staticName,
+          uses: detailedCrop.uses ? [...detailedCrop.uses] : undefined,
+          farmerTips: detailedCrop.farmerTips ? [...detailedCrop.farmerTips] : undefined,
+          diseases: diseasesList.map((d) => ({
+            name: d.name,
+            category: d.category,
+            symptoms: [...d.symptoms],
+            treatmentGuidance: [...d.treatmentGuidance],
+          })),
+        };
+
+        slots.forEach((slot, idx) => {
+          const val = translated[idx] || stringsToTranslate[idx];
+          if (slot.key === 'uses' && typeof slot.subIndex === 'number' && profile.uses) {
+            profile.uses[slot.subIndex] = val;
+          } else if (slot.key === 'farmerTips' && typeof slot.subIndex === 'number' && profile.farmerTips) {
+            profile.farmerTips[slot.subIndex] = val;
+          } else if (slot.key === 'disease' && typeof slot.subIndex === 'number' && profile.diseases?.[slot.subIndex]) {
+            const target = profile.diseases[slot.subIndex];
+            if (slot.field === 'name') target.name = val;
+            else if (slot.field === 'category') target.category = val;
+            else if (slot.field === 'symptoms') target.symptoms = [val];
+            else if (slot.field === 'treatmentGuidance') target.treatmentGuidance = [val];
+          } else {
+            (profile as any)[slot.key] = val;
+          }
+        });
+
+        setTranslatedProfile(profile);
+      })
+      .finally(() => {
+        if (!cancelled) setIsTranslatingProfile(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [detailedCrop, language]);
+
+  // Helper to get the display title for any crop card
+  const getDisplayCropTitle = (crop: {
+    id: string;
+    commonName: string;
+    localNameInRequestedLanguage?: string;
+    localNames?: Record<string, string>;
+  }): { primary: string; secondaryEnglish?: string } => {
+    if (language === 'en') {
+      return { primary: crop.commonName };
+    }
+    const staticNative = resolveStaticNativeName(crop, language);
+    if (staticNative) {
+      return { primary: staticNative, secondaryEnglish: crop.commonName };
+    }
+    const dynNative = dynamicCardNames[crop.id];
+    if (dynNative) {
+      return { primary: dynNative, secondaryEnglish: crop.commonName };
+    }
+    return { primary: crop.commonName };
   };
 
   // Debounced input handler (200ms)
@@ -171,7 +416,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
     performSearch(searchTerm, selectedCategory, nextVal);
   };
 
-  // Voice Search Handler
+  // Voice Search Handler (supports all 23 configured languages)
   const handleToggleVoiceSearch = () => {
     if (isListening) {
       if (recognitionRef.current) {
@@ -183,7 +428,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
 
     const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRec) {
-      setVoiceNotice('Speech recognition is not supported in this browser. Please type your search query.');
+      setVoiceNotice(t('knowledge.voiceUnsupported'));
       setTimeout(() => setVoiceNotice(null), 4000);
       return;
     }
@@ -192,7 +437,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
       const rec = new SpeechRec();
       rec.continuous = false;
       rec.interimResults = false;
-      rec.lang = language === 'hi' ? 'hi-IN' : language === 'ta' ? 'ta-IN' : language === 'te' ? 'te-IN' : 'en-IN';
+      rec.lang = SPEECH_RECOGNITION_LANG_MAP[language] || getBcp47ForLanguage(language);
 
       rec.onstart = () => {
         setIsListening(true);
@@ -227,6 +472,8 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
     setSelectedCropId(id);
     setDetailTab('overview');
     setIsLoadingDetails(true);
+    setTranslatedProfile(null);
+    setShowOriginalProfile(false);
     try {
       const details = await fetchCropDetails(id);
       setDetailedCrop(details);
@@ -236,12 +483,6 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
     } finally {
       setIsLoadingDetails(false);
     }
-  };
-
-  const handleToggleFav = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    toggleFavoriteCropId(id);
-    setFavoriteIds(getFavoriteCropIds());
   };
 
   const handleOpenStats = async () => {
@@ -262,6 +503,110 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
     speakText(text, language);
   };
 
+  // Cleaned regional names list for Tab 5 (filters out auto-generated placeholders)
+  const cleanedRegionalNames = useMemo(() => {
+    if (!detailedCrop?.localNames) return [];
+    const seen = new Set<string>();
+    const entries: Array<{ code: string; label: string; value: string }> = [];
+
+    for (const [rawCode, rawVal] of Object.entries(detailedCrop.localNames)) {
+      if (!rawVal || isPlaceholderLocalName(rawVal, detailedCrop.commonName)) continue;
+      const lower = rawCode.toLowerCase();
+      const isoCode = FULL_NAME_TO_CODE[lower] || (lower as AppLanguage);
+      if (seen.has(isoCode)) continue;
+      const sanitized = isoCode === 'en' ? rawVal.trim() : sanitizeNativeLocalName(rawVal, isoCode, detailedCrop.commonName);
+      if (!sanitized) continue;
+      seen.add(isoCode);
+      entries.push({
+        code: isoCode,
+        label: LANG_LABEL_BY_CODE[isoCode] || rawCode.toUpperCase(),
+        value: sanitized,
+      });
+    }
+    return entries;
+  }, [detailedCrop]);
+
+  // Active display profile for the opened crop modal (respects Original/Translated toggle)
+  const useTranslated = language !== 'en' && !showOriginalProfile && translatedProfile !== null;
+  const activeModalTitle = detailedCrop
+    ? useTranslated && translatedProfile?.commonName
+      ? translatedProfile.commonName
+      : language !== 'en' && !showOriginalProfile
+        ? getDisplayCropTitle(detailedCrop).primary
+        : detailedCrop.commonName
+    : t('knowledge.loadingCrop');
+
+  const activeDescription = detailedCrop
+    ? useTranslated && translatedProfile?.description
+      ? translatedProfile.description
+      : detailedCrop.description
+    : '';
+
+  const activeGrowthHabit = detailedCrop
+    ? useTranslated && translatedProfile?.growthHabit
+      ? translatedProfile.growthHabit
+      : detailedCrop.growthHabit
+        ? getLocalizedTaxonomicRank(detailedCrop.growthHabit, language)
+        : t('knowledge.herbaceous')
+    : t('knowledge.herbaceous');
+
+  const activeSoil = detailedCrop
+    ? useTranslated && translatedProfile?.soil
+      ? translatedProfile.soil
+      : detailedCrop.soilRequirements || detailedCrop.soil
+    : '';
+
+  const activeSowing = detailedCrop
+    ? useTranslated && translatedProfile?.sowingInformation
+      ? translatedProfile.sowingInformation
+      : detailedCrop.sowingInformation
+    : '';
+
+  const activeHarvesting = detailedCrop
+    ? useTranslated && translatedProfile?.harvestingInformation
+      ? translatedProfile.harvestingInformation
+      : detailedCrop.harvestingInformation
+    : '';
+
+  const activeNutrients = detailedCrop
+    ? useTranslated && translatedProfile?.nutrientRequirements
+      ? translatedProfile.nutrientRequirements
+      : detailedCrop.nutrientRequirements
+    : '';
+
+  const activeIrrigation = detailedCrop
+    ? useTranslated && translatedProfile?.irrigationConsiderations
+      ? translatedProfile.irrigationConsiderations
+      : detailedCrop.irrigationConsiderations
+    : '';
+
+  const activeUses = detailedCrop
+    ? useTranslated && translatedProfile?.uses
+      ? translatedProfile.uses
+      : detailedCrop.uses || []
+    : [];
+
+  const activeTips = detailedCrop
+    ? useTranslated && translatedProfile?.farmerTips
+      ? translatedProfile.farmerTips
+      : detailedCrop.farmerTips || []
+    : [];
+
+  const rawDiseases = detailedCrop ? detailedCrop.commonDiseases || detailedCrop.diseases || [] : [];
+  const activeDiseases = rawDiseases.map((d, idx) => {
+    const tr = useTranslated ? translatedProfile?.diseases?.[idx] : undefined;
+    return {
+      ...d,
+      name: tr?.name || d.name,
+      category: tr?.category || d.category,
+      symptoms: tr?.symptoms || d.symptoms,
+      treatmentGuidance: tr?.treatmentGuidance || d.treatmentGuidance,
+    };
+  });
+
+  // Unused toggleFavoriteCropId kept exported/imported cleanly for future favorite UI
+  void toggleFavoriteCropId;
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
       {/* Top Banner & Knowledge Engine Header */}
@@ -270,13 +615,13 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 text-xs font-black tracking-wide uppercase">
               <Database className="w-3.5 h-3.5" />
-              <span>KRISHI RAKSHAK CROP KNOWLEDGE ENGINE &bull; 100% OFFLINE</span>
+              <span>{t('knowledge.badge')}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white">
-              Botanical &amp; Agricultural Knowledge Platform
+              {t('knowledge.title')}
             </h1>
             <p className="text-xs sm:text-sm text-emerald-100/80 leading-relaxed">
-              Fast, source-verified taxonomic, agronomic, and pest management guide conforming to Kew POWO, FAO EcoCrop, and ICAR standards. Works instantly without internet.
+              {t('knowledge.subtitle')}
             </p>
           </div>
 
@@ -287,7 +632,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
               className="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-bold flex items-center gap-2 backdrop-blur-md transition-all active:scale-95"
             >
               <Activity className="w-4 h-4 text-emerald-400" />
-              <span>Health &amp; Verification Report</span>
+              <span>{t('knowledge.healthReport')}</span>
             </button>
           </div>
         </div>
@@ -302,7 +647,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
             type="text"
             value={searchTerm}
             onChange={handleInputChange}
-            placeholder="Search crops by common name, scientific name (e.g. Oryza sativa), local name (टमाटर), or family..."
+            placeholder={t('knowledge.searchPlaceholder')}
             className="w-full pl-12 pr-24 py-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white placeholder-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
           />
           <div className="absolute right-3 flex items-center gap-1">
@@ -314,7 +659,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                   performSearch('', selectedCategory, onlyAgroCrops);
                 }}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                title="Clear Search"
+                title={t('knowledge.clearSearch')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -327,7 +672,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                   ? 'bg-rose-500 text-white animate-pulse'
                   : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 hover:bg-emerald-500 hover:text-white'
               }`}
-              title={isListening ? 'Listening... click to stop' : 'Voice Search (Speech to Text)'}
+              title={isListening ? t('knowledge.voiceListening') : t('knowledge.voiceSearchTitle')}
             >
               {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
             </button>
@@ -354,7 +699,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
               }`}
             >
-              All Records
+              {t('knowledge.allRecords')}
             </button>
 
             {categories.map((cat) => (
@@ -368,8 +713,8 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
                 }`}
               >
-                <span>{cat.category}</span>
-                <span className="text-[10px] opacity-75">({cat.count})</span>
+                <span>{getLocalizedCropCategory(cat.category, language)}</span>
+                <span className="text-[10px] opacity-75">({formatNumber(cat.count)})</span>
               </button>
             ))}
           </div>
@@ -385,19 +730,26 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Only Verified Field Crops</span>
+            <span>{t('knowledge.onlyVerifiedFieldCrops')}</span>
           </button>
         </div>
 
         {/* Search Stats Status */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
           <span>
-            Showing <strong>{results.length}</strong> of <strong>{totalCount.toLocaleString()}</strong> {onlyAgroCrops ? 'verified agricultural crops' : 'verified plant/crop records'}
-            {searchTerm && ` for "${searchTerm}"`}
+            {onlyAgroCrops
+              ? t('knowledge.showingFieldCrops', { shown: formatNumber(results.length), total: formatNumber(totalCount) })
+              : t('knowledge.showingResults', { shown: formatNumber(results.length), total: formatNumber(totalCount) })}
+            {searchTerm && ` ${t('knowledge.searchFor')} "${searchTerm}"`}
           </span>
           <span className="text-[11px] font-mono flex items-center gap-1.5">
             <span className="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span>Query time: <strong>{executionTime} ms</strong> &bull; Local Database: <strong>{actualTotalRecords.toLocaleString()} verified records</strong></span>
+            <span>
+              {t('knowledge.queryTime')}: <strong>{executionTime} ms</strong> &bull; {t('knowledge.localDatabase')}:{' '}
+              <strong>
+                {formatNumber(actualTotalRecords)} {t('knowledge.verifiedRecords')}
+              </strong>
+            </span>
           </span>
         </div>
       </div>
@@ -407,25 +759,28 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
         <div className="space-y-3">
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">
             <Clock className="w-4 h-4 text-emerald-600" />
-            <span>Recently Viewed &amp; Offline Available</span>
+            <span>{t('knowledge.recentlyViewed')}</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-            {recentCrops.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => handleOpenCrop(c.id)}
-                className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-left hover:border-emerald-500/50 hover:shadow-md transition-all group"
-              >
-                <span className="text-xs font-black text-slate-900 dark:text-white block group-hover:text-emerald-600 truncate">
-                  {c.commonName}
-                </span>
-                <span className="text-[11px] text-slate-500 italic block truncate">{c.scientificName}</span>
-                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 block mt-1">
-                  {c.category}
-                </span>
-              </button>
-            ))}
+            {recentCrops.map((c) => {
+              const title = getDisplayCropTitle(c);
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => handleOpenCrop(c.id)}
+                  className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-left hover:border-emerald-500/50 hover:shadow-md transition-all group"
+                >
+                  <span className="text-xs font-black text-slate-900 dark:text-white block group-hover:text-emerald-600 truncate">
+                    {title.primary}
+                  </span>
+                  <span className="text-[11px] text-slate-500 italic block truncate">{c.scientificName}</span>
+                  <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 block mt-1 truncate">
+                    {getLocalizedCropCategory(c.category, language)}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -434,64 +789,71 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
       {isLoading ? (
         <div className="p-8 text-center rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
           <RefreshCw className="w-6 h-6 text-emerald-600 animate-spin mx-auto" />
-          <p className="text-xs font-bold text-slate-700 dark:text-slate-300">Searching local botanical &amp; crop database...</p>
+          <p className="text-xs font-bold text-slate-700 dark:text-slate-300">{t('knowledge.searchingDb')}</p>
         </div>
       ) : results.length === 0 ? (
         <div className="p-12 text-center rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3">
           <Sprout className="w-10 h-10 text-slate-400 mx-auto" />
-          <h3 className="text-base font-black text-slate-900 dark:text-white">No crop found for your search</h3>
+          <h3 className="text-base font-black text-slate-900 dark:text-white">{t('knowledge.noCropFound')}</h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Try searching by botanical binomial (e.g. <em>Triticum</em>), standard common name, regional Hindi/Tamil/Bengali alias, or choose another category filter.
+            {t('knowledge.noCropHint')}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {results.map((crop) => (
-            <div
-              key={crop.id}
-              onClick={() => handleOpenCrop(crop.id)}
-              className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between space-y-4 group"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                    {crop.cropStatus === 'CROP' ? 'Agricultural Crop' : crop.cropStatus === 'MEDICINAL_DOCUMENTED_USE' ? 'Medicinal Plant' : crop.category}
-                  </span>
-
-                  {crop.hasAgronomicData && (
-                    <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Agronomy Guide</span>
+          {results.map((crop) => {
+            const title = getDisplayCropTitle(crop);
+            return (
+              <div
+                key={crop.id}
+                onClick={() => handleOpenCrop(crop.id)}
+                className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-500/50 hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between space-y-4 group"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                      {getLocalizedCropStatus(crop.cropStatus, crop.category, language)}
                     </span>
-                  )}
-                </div>
 
-                <div>
-                  <h3 className="text-base font-black text-slate-900 dark:text-white group-hover:text-emerald-600 transition-colors">
-                    {crop.commonName}
-                  </h3>
-                  <p className="text-xs text-slate-500 italic">
-                    {crop.scientificName}
-                  </p>
-                  {crop.localNameInRequestedLanguage && (
-                    <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">
-                      {crop.localNameInRequestedLanguage}
+                    {crop.hasAgronomicData && (
+                      <span className="flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>{t('knowledge.agronomyGuide')}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-black text-slate-900 dark:text-white group-hover:text-emerald-600 transition-colors">
+                      {title.primary}
+                    </h3>
+                    <p className="text-xs text-slate-500 italic">
+                      {crop.scientificName}
                     </p>
-                  )}
+                    {crop.category && (
+                      <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 mt-0.5">
+                        {getLocalizedCropCategory(crop.category, language)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {t('knowledge.family')}: <strong>{crop.family}</strong>
+                    </span>
+                    <span className="truncate">
+                      {t('knowledge.rank')}: <strong>{getLocalizedTaxonomicRank(crop.taxonomicStatus, language)}</strong>
+                    </span>
+                  </div>
                 </div>
 
-                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-400 flex items-center justify-between">
-                  <span>Family: <strong>{crop.family}</strong></span>
-                  <span>Rank: <strong>{crop.taxonomicStatus}</strong></span>
+                <div className="pt-2 flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                  <span>{t('knowledge.viewCompleteProfile')}</span>
+                  <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                 </div>
               </div>
-
-              <div className="pt-2 flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                <span>View Complete Profile</span>
-                <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -500,11 +862,13 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-sm overflow-y-auto">
           <div className="relative w-full max-w-4xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6 my-auto text-slate-900 dark:text-white max-h-[90vh] overflow-y-auto">
             {/* Modal Header */}
-            <div className="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+            <div className="flex items-start justify-between border-b border-slate-200 dark:border-slate-800 pb-4 gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                    {detailedCrop?.cropStatus || 'BOTANICAL RECORD'}
+                    {detailedCrop
+                      ? getLocalizedCropStatus(detailedCrop.cropStatus, detailedCrop.category, language)
+                      : t('knowledge.botanicalRecord')}
                   </span>
                   <span className="text-xs text-slate-500">
                     ID: <code className="font-mono">{selectedCropId}</code>
@@ -512,22 +876,38 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                   {detailedCrop?.dataQuality === 'VERIFIED' && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center gap-1">
                       <ShieldCheck className="w-3 h-3" />
-                      <span>ICAR / FAO Verified</span>
+                      <span>{t('knowledge.icarFaoVerified')}</span>
+                    </span>
+                  )}
+                  {isTranslatingProfile && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      <span>{t('knowledge.translatingContent')}</span>
                     </span>
                   )}
                 </div>
 
-                <h2 className="text-2xl font-black">{detailedCrop?.commonName || 'Loading Crop...'}</h2>
+                <h2 className="text-2xl font-black">{activeModalTitle}</h2>
                 <p className="text-sm text-slate-500 italic">{detailedCrop?.scientificName}</p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
+                {detailedCrop && language !== 'en' && translatedProfile && (
+                  <button
+                    type="button"
+                    onClick={() => setShowOriginalProfile((prev) => !prev)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-bold flex items-center gap-1.5"
+                  >
+                    <Languages className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>{showOriginalProfile ? t('knowledge.showTranslated') : t('knowledge.showOriginal')}</span>
+                  </button>
+                )}
                 {detailedCrop && (
                   <button
                     type="button"
-                    onClick={() => handleSpeakDetails(`${detailedCrop.commonName}. ${detailedCrop.description || detailedCrop.climate || ''}`)}
+                    onClick={() => handleSpeakDetails(`${activeModalTitle}. ${activeDescription || detailedCrop.climate || ''}`)}
                     className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-300"
-                    title="Read Aloud in Current Language"
+                    title={t('knowledge.readAloudTitle')}
                   >
                     <Volume2 className="w-4 h-4" />
                   </button>
@@ -545,7 +925,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
             {isLoadingDetails || !detailedCrop ? (
               <div className="py-16 text-center space-y-3">
                 <RefreshCw className="w-8 h-8 text-emerald-600 animate-spin mx-auto" />
-                <p className="text-xs font-bold text-slate-500">Loading verified botanical profile &amp; sources...</p>
+                <p className="text-xs font-bold text-slate-500">{t('knowledge.loadingProfile')}</p>
               </div>
             ) : (
               <div className="space-y-6">
@@ -560,7 +940,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    Overview &amp; Taxonomy
+                    {t('knowledge.tabOverview')}
                   </button>
                   <button
                     type="button"
@@ -571,7 +951,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    Cultivation &amp; Agronomy
+                    {t('knowledge.tabCultivation')}
                   </button>
                   <button
                     type="button"
@@ -582,7 +962,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    Field Care &amp; Nutrition
+                    {t('knowledge.tabManagement')}
                   </button>
                   <button
                     type="button"
@@ -593,7 +973,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    Pests &amp; Diseases
+                    {t('knowledge.tabPests')}
                   </button>
                   <button
                     type="button"
@@ -604,7 +984,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    Regional Names (22 Langs)
+                    {t('knowledge.tabLanguages')}
                   </button>
                   <button
                     type="button"
@@ -615,50 +995,50 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                     }`}
                   >
-                    Sources &amp; Provenance
+                    {t('knowledge.tabSources')}
                   </button>
                 </div>
 
                 {/* Tab 1: Overview & Taxonomy */}
                 {detailTab === 'overview' && (
                   <div className="space-y-4 text-xs">
-                    {detailedCrop.description && (
+                    {activeDescription && (
                       <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-slate-800 dark:text-emerald-100 leading-relaxed">
-                        {detailedCrop.description}
+                        {activeDescription}
                       </div>
                     )}
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Family</span>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('knowledge.family')}</span>
                         <strong className="text-sm">{detailedCrop.family}</strong>
                       </div>
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Genus</span>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('knowledge.genus')}</span>
                         <strong className="text-sm">{detailedCrop.genus}</strong>
                       </div>
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Taxonomic Rank</span>
-                        <strong className="text-sm">{detailedCrop.taxonomicRank}</strong>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('knowledge.taxonomicRank')}</span>
+                        <strong className="text-sm">{getLocalizedTaxonomicRank(detailedCrop.taxonomicRank, language)}</strong>
                       </div>
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                        <span className="text-slate-400 block text-[10px] uppercase font-bold">Growth Habit</span>
-                        <strong className="text-sm">{detailedCrop.growthHabit || 'Herbaceous'}</strong>
+                        <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('knowledge.growthHabit')}</span>
+                        <strong className="text-sm">{activeGrowthHabit}</strong>
                       </div>
                     </div>
 
                     {detailedCrop.synonyms && detailedCrop.synonyms.length > 0 && (
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                        <span className="font-bold text-slate-700 dark:text-slate-300">Botanical Synonyms:</span>
+                        <span className="font-bold text-slate-700 dark:text-slate-300">{t('knowledge.botanicalSynonyms')}:</span>
                         <p className="text-slate-500 italic">{detailedCrop.synonyms.join(', ')}</p>
                       </div>
                     )}
 
-                    {detailedCrop.uses && detailedCrop.uses.length > 0 && (
+                    {activeUses.length > 0 && (
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                        <span className="font-bold text-slate-700 dark:text-slate-300">Documented Uses:</span>
+                        <span className="font-bold text-slate-700 dark:text-slate-300">{t('knowledge.documentedUses')}:</span>
                         <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                          {detailedCrop.uses.map((u, i) => (
+                          {activeUses.map((u, i) => (
                             <span key={i} className="px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-[11px] font-medium">
                               {u}
                             </span>
@@ -676,7 +1056,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
                         <span className="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-400">
                           <Thermometer className="w-3.5 h-3.5 text-rose-500" />
-                          <span>Temperature Range</span>
+                          <span>{t('knowledge.tempRange')}</span>
                         </span>
                         <strong className="text-sm block">{detailedCrop.temperatureRange || detailedCrop.temperature || '15°C - 35°C'}</strong>
                       </div>
@@ -684,7 +1064,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
                         <span className="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-400">
                           <Droplets className="w-3.5 h-3.5 text-blue-500" />
-                          <span>Soil &amp; pH</span>
+                          <span>{t('knowledge.soilAndPh')}</span>
                         </span>
                         <strong className="text-sm block">pH {detailedCrop.preferredPh || '6.0 - 7.5'}</strong>
                       </div>
@@ -692,25 +1072,25 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
                         <span className="flex items-center gap-1 text-[10px] uppercase font-bold text-slate-400">
                           <Calendar className="w-3.5 h-3.5 text-emerald-500" />
-                          <span>Growth Duration</span>
+                          <span>{t('knowledge.growthDuration')}</span>
                         </span>
                         <strong className="text-sm block">{detailedCrop.growthDuration || '90 - 150 days'}</strong>
                       </div>
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                      <span className="font-bold text-slate-700 dark:text-slate-300">Soil Requirements:</span>
-                      <p className="text-slate-600 dark:text-slate-400">{detailedCrop.soilRequirements || detailedCrop.soil}</p>
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{t('knowledge.soilRequirements')}:</span>
+                      <p className="text-slate-600 dark:text-slate-400">{activeSoil}</p>
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                      <span className="font-bold text-slate-700 dark:text-slate-300">Sowing &amp; Spacing:</span>
-                      <p className="text-slate-600 dark:text-slate-400">{detailedCrop.sowingInformation}</p>
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{t('knowledge.sowingSpacing')}:</span>
+                      <p className="text-slate-600 dark:text-slate-400">{activeSowing}</p>
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                      <span className="font-bold text-slate-700 dark:text-slate-300">Harvesting &amp; Storage:</span>
-                      <p className="text-slate-600 dark:text-slate-400">{detailedCrop.harvestingInformation}</p>
+                      <span className="font-bold text-slate-700 dark:text-slate-300">{t('knowledge.harvestingStorage')}:</span>
+                      <p className="text-slate-600 dark:text-slate-400">{activeHarvesting}</p>
                     </div>
                   </div>
                 )}
@@ -718,28 +1098,28 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                 {/* Tab 3: Field Care & Nutrition */}
                 {detailTab === 'management' && (
                   <div className="space-y-4 text-xs">
-                    {detailedCrop.nutrientRequirements && (
+                    {activeNutrients && (
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                        <span className="font-bold text-slate-700 dark:text-slate-300">Nutrient &amp; Fertilizer Management:</span>
-                        <p className="text-slate-600 dark:text-slate-400">{detailedCrop.nutrientRequirements}</p>
+                        <span className="font-bold text-slate-700 dark:text-slate-300">{t('knowledge.nutrientManagement')}:</span>
+                        <p className="text-slate-600 dark:text-slate-400">{activeNutrients}</p>
                       </div>
                     )}
 
-                    {detailedCrop.irrigationConsiderations && (
+                    {activeIrrigation && (
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                        <span className="font-bold text-slate-700 dark:text-slate-300">Irrigation &amp; Moisture Schedule:</span>
-                        <p className="text-slate-600 dark:text-slate-400">{detailedCrop.irrigationConsiderations}</p>
+                        <span className="font-bold text-slate-700 dark:text-slate-300">{t('knowledge.irrigationSchedule')}:</span>
+                        <p className="text-slate-600 dark:text-slate-400">{activeIrrigation}</p>
                       </div>
                     )}
 
-                    {detailedCrop.farmerTips && detailedCrop.farmerTips.length > 0 && (
+                    {activeTips.length > 0 && (
                       <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-2">
                         <div className="flex items-center gap-1.5 font-bold text-emerald-800 dark:text-emerald-300">
                           <Sparkles className="w-4 h-4" />
-                          <span>Krishi Rakshak Expert Farmer Tips</span>
+                          <span>{t('knowledge.expertFarmerTips')}</span>
                         </div>
                         <ul className="list-disc pl-4 space-y-1 text-slate-700 dark:text-slate-300">
-                          {detailedCrop.farmerTips.map((tip, idx) => (
+                          {activeTips.map((tip, idx) => (
                             <li key={idx}>{tip}</li>
                           ))}
                         </ul>
@@ -751,46 +1131,48 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                 {/* Tab 4: Pests & Diseases */}
                 {detailTab === 'pests' && (
                   <div className="space-y-4 text-xs">
-                    {(detailedCrop.commonDiseases && detailedCrop.commonDiseases.length > 0) || (detailedCrop.diseases && detailedCrop.diseases.length > 0) ? (
+                    {activeDiseases.length > 0 ? (
                       <div className="space-y-3">
                         <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
-                          Documented Pathogens &amp; Diseases ({(detailedCrop.commonDiseases || detailedCrop.diseases).length})
+                          {t('knowledge.documentedDiseases')} ({formatNumber(activeDiseases.length)})
                         </h4>
-                        {(detailedCrop.commonDiseases || detailedCrop.diseases).map((d, i) => (
+                        {activeDiseases.map((d, i) => (
                           <div key={i} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1.5">
-                            <div className="flex items-center justify-between">
+                            <div className="flex items-center justify-between gap-2">
                               <strong className="text-sm text-slate-900 dark:text-white">{d.name}</strong>
                               <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-rose-500/15 text-rose-600">
                                 {d.category}
                               </span>
                             </div>
                             {d.scientificPathogen && (
-                              <p className="text-slate-500 italic text-[11px]">Pathogen: {d.scientificPathogen}</p>
+                              <p className="text-slate-500 italic text-[11px]">
+                                {t('knowledge.pathogen')}: {d.scientificPathogen}
+                              </p>
                             )}
                             <div className="text-slate-600 dark:text-slate-300">
-                              <strong>Symptoms:</strong> {d.symptoms.join('; ')}
+                              <strong>{t('knowledge.symptoms')}:</strong> {d.symptoms.join('; ')}
                             </div>
                             <div className="text-emerald-700 dark:text-emerald-300">
-                              <strong>Treatment &amp; Control:</strong> {d.treatmentGuidance.join('; ')}
+                              <strong>{t('knowledge.treatmentControl')}:</strong> {d.treatmentGuidance.join('; ')}
                             </div>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <p className="text-slate-500 text-center py-6">No major specific disease profiles recorded for this entry.</p>
+                      <p className="text-slate-500 text-center py-6">{t('knowledge.noDiseases')}</p>
                     )}
 
                     {onSelectCropForDiagnosis && (
                       <button
                         type="button"
                         onClick={() => {
-                          onSelectCropForDiagnosis(detailedCrop.commonName);
+                          onSelectCropForDiagnosis(activeModalTitle);
                           setSelectedCropId(null);
                         }}
                         className="w-full py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
                       >
                         <Bug className="w-4 h-4" />
-                        <span>Diagnose Leaf Photo in Crop Lens AI</span>
+                        <span>{t('knowledge.diagnoseInCropLens')}</span>
                       </button>
                     )}
                   </div>
@@ -800,16 +1182,20 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                 {detailTab === 'languages' && (
                   <div className="space-y-3 text-xs">
                     <h4 className="font-bold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
-                      Scheduled Indian Language Aliases
+                      {t('knowledge.regionalAliases')}
                     </h4>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                      {Object.entries(detailedCrop.localNames || {}).map(([code, name]) => (
-                        <div key={code} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-                          <span className="text-[10px] uppercase font-bold text-slate-400">{code}</span>
-                          <strong className="text-slate-800 dark:text-slate-200">{name}</strong>
-                        </div>
-                      ))}
-                    </div>
+                    {cleanedRegionalNames.length > 0 ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                        {cleanedRegionalNames.map((entry) => (
+                          <div key={entry.code} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-slate-400 truncate">{entry.label}</span>
+                            <strong className="text-slate-800 dark:text-slate-200 text-right">{entry.value}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-slate-500 py-4">{t('knowledge.noRegionalNames')}</p>
+                    )}
                   </div>
                 )}
 
@@ -819,17 +1205,17 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                     <div className="p-4 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 space-y-1">
                       <div className="flex items-center gap-1.5 font-bold text-indigo-900 dark:text-indigo-300">
                         <ShieldCheck className="w-4 h-4" />
-                        <span>Authoritative Data Provenance</span>
+                        <span>{t('knowledge.dataProvenance')}</span>
                       </div>
                       <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                        Every record in the Krishi Rakshak Crop Knowledge Engine is linked to legally verified, open botanical and agronomic research repositories.
+                        {t('knowledge.provenanceBody')}
                       </p>
                     </div>
 
                     <div className="space-y-2">
                       {detailedCrop.sources && detailedCrop.sources.map((src, i) => (
                         <div key={i} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2">
                             <strong className="text-slate-900 dark:text-white">{src.sourceName || src.title}</strong>
                             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
                               {src.license}
@@ -837,7 +1223,10 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                           </div>
                           {src.citation && <p className="text-slate-500 text-[11px]">{src.citation}</p>}
                           <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400">
-                            <span>Version: {src.sourceVersion || 'Current'} &bull; Verified: {src.lastVerified || src.verificationDate}</span>
+                            <span>
+                              {t('knowledge.version')}: {src.sourceVersion || t('knowledge.currentVersion')} &bull; {t('knowledge.verified')}:{' '}
+                              {src.lastVerified || src.verificationDate}
+                            </span>
                             {(src.sourceUrl || src.url) && (
                               <a
                                 href={src.sourceUrl || src.url}
@@ -845,7 +1234,7 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                                 rel="noreferrer"
                                 className="text-emerald-600 hover:underline flex items-center gap-1"
                               >
-                                <span>Source Link</span>
+                                <span>{t('knowledge.sourceLink')}</span>
                                 <ExternalLink className="w-3 h-3" />
                               </a>
                             )}
@@ -871,8 +1260,8 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
                   <Database className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 className="text-base font-black">Crop Guide Engine Health Report</h3>
-                  <p className="text-xs text-slate-500">Database Verification &amp; Taxonomic Breakdown</p>
+                  <h3 className="text-base font-black">{t('knowledge.healthTitle')}</h3>
+                  <p className="text-xs text-slate-500">{t('knowledge.healthSubtitle')}</p>
                 </div>
               </div>
 
@@ -888,31 +1277,31 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
             {isLoadingStats || !stats ? (
               <div className="py-12 text-center space-y-2">
                 <RefreshCw className="w-6 h-6 text-emerald-600 animate-spin mx-auto" />
-                <p className="text-xs font-bold text-slate-500">Calculating engine stats...</p>
+                <p className="text-xs font-bold text-slate-500">{t('knowledge.calculatingStats')}</p>
               </div>
             ) : (
               <div className="space-y-4 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Total Records</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('knowledge.totalRecords')}</span>
                     <strong className="text-lg text-emerald-600 dark:text-emerald-400 block mt-0.5">
-                      {stats.totalRecords.toLocaleString()}
+                      {formatNumber(stats.totalRecords)}
                     </strong>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Field Crops</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('knowledge.fieldCrops')}</span>
                     <strong className="text-lg text-blue-600 dark:text-blue-400 block mt-0.5">
-                      {stats.totalAgriculturalCrops.toLocaleString()}
+                      {formatNumber(stats.totalAgriculturalCrops)}
                     </strong>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Botanical Taxa</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('knowledge.botanicalTaxa')}</span>
                     <strong className="text-lg text-purple-600 dark:text-purple-400 block mt-0.5">
-                      {stats.totalBotanicalSpecies.toLocaleString()}
+                      {formatNumber(stats.totalBotanicalSpecies)}
                     </strong>
                   </div>
                   <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                    <span className="text-slate-400 block text-[10px] uppercase font-bold">Avg Latency</span>
+                    <span className="text-slate-400 block text-[10px] uppercase font-bold">{t('knowledge.avgLatency')}</span>
                     <strong className="text-lg text-emerald-600 dark:text-emerald-400 block mt-0.5">
                       {stats.averageQueryTimeMs} ms
                     </strong>
@@ -921,36 +1310,46 @@ export const CropKnowledgeEngine: React.FC<CropKnowledgeEngineProps> = ({
 
                 <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600 dark:text-slate-400">Total Families Represented:</span>
-                    <strong>{stats.totalFamilies} families</strong>
+                    <span className="text-slate-600 dark:text-slate-400">{t('knowledge.totalFamilies')}:</span>
+                    <strong>
+                      {formatNumber(stats.totalFamilies)} {t('knowledge.familiesUnit')}
+                    </strong>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600 dark:text-slate-400">Total Genera Indexed:</span>
-                    <strong>{stats.totalGenera} genera</strong>
+                    <span className="text-slate-600 dark:text-slate-400">{t('knowledge.totalGenera')}:</span>
+                    <strong>
+                      {formatNumber(stats.totalGenera)} {t('knowledge.generaUnit')}
+                    </strong>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600 dark:text-slate-400">Multilingual Aliases (22 Indian Languages):</span>
-                    <strong>{stats.totalMultilingualAliases.toLocaleString()} aliases</strong>
+                    <span className="text-slate-600 dark:text-slate-400">{t('knowledge.multilingualAliasesLabel')}:</span>
+                    <strong>
+                      {formatNumber(stats.totalMultilingualAliases)} {t('knowledge.aliasesUnit')}
+                    </strong>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600 dark:text-slate-400">Botanical Synonyms Mapped:</span>
-                    <strong>{stats.totalSynonyms.toLocaleString()} synonyms</strong>
+                    <span className="text-slate-600 dark:text-slate-400">{t('knowledge.synonymsMappedLabel')}:</span>
+                    <strong>
+                      {formatNumber(stats.totalSynonyms)} {t('knowledge.synonymsUnit')}
+                    </strong>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600 dark:text-slate-400">Full Agronomic Guides:</span>
-                    <strong>{stats.recordsWithAgronomicData} crops</strong>
+                    <span className="text-slate-600 dark:text-slate-400">{t('knowledge.fullAgroGuidesLabel')}:</span>
+                    <strong>
+                      {formatNumber(stats.recordsWithAgronomicData)} {t('knowledge.cropsUnit')}
+                    </strong>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-600 dark:text-slate-400">Offline Engine Status:</span>
+                    <span className="text-slate-600 dark:text-slate-400">{t('knowledge.offlineEngineStatus')}:</span>
                     <strong className="text-emerald-600 flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Ready (Zero Network Required)</span>
+                      <span>{t('knowledge.readyZeroNetwork')}</span>
                     </strong>
                   </div>
                 </div>
 
                 <div className="space-y-1 pt-1">
-                  <span className="text-slate-400 text-[10px] uppercase font-bold block">Authoritative Attributions:</span>
+                  <span className="text-slate-400 text-[10px] uppercase font-bold block">{t('knowledge.authoritativeAttributions')}:</span>
                   {stats.sourcesAttributed.map((src, i) => (
                     <div key={i} className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />

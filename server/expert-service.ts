@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 import { PLANT_DATABASE } from '../artifacts/croplens/src/lib/plant-database.ts';
+import { buildStrictMultilingualInstruction } from './language-utils.ts';
 
 let aiClient: GoogleGenAI | null = null;
 
@@ -923,7 +924,8 @@ Farmer Question: "${params.questionText || params.voiceQuestion || 'Visual crop 
 Crop Hint: "${params.cropHint || 'Unknown'}"
 Category Hint: "${params.categoryHint || 'General'}"
 Location: ${params.location?.district || ''}, ${params.location?.state || 'India'}
-Language: ${params.language || 'en'}
+${buildStrictMultilingualInstruction(params.language, 'crop pathology and expert triage')}
+Note: Keep "recommendedCategories" matching the exact English category names listed below for routing, and write all farmer-facing descriptions, summaries, symptoms, possibilities, and safety notes strictly in the farmer's selected language.
 
 CRITICAL VALIDATION RULES:
 1. Usability & Botanical Check:
@@ -1010,7 +1012,7 @@ Respond STRICTLY in valid JSON matching this schema:
     }
     contents.push({ text: prompt });
 
-    const models = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-flash-latest'];
+    const models = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
     for (const model of models) {
       try {
         const response = await ai.models.generateContent({
@@ -1238,15 +1240,15 @@ export async function summarizeExpertResponseAI(params: {
 The following is an authoritative response from a verified agricultural expert:
 "${params.expertResponse}"
 
-Farmer's language code: "${params.farmerLanguage}".
+${buildStrictMultilingualInstruction(params.farmerLanguage, 'expert consultation summary and translation')}
 
 CRITICAL INSTRUCTIONS:
 1. Preserve the expert's exact advice without altering dosages or chemicals.
-2. DO NOT translate botanical binomials (e.g. Solanum lycopersicum), active chemical ingredients (e.g. Mancozeb, Imidacloprid), disease names, or expert/institution names.
+2. DO NOT translate botanical binomials (e.g. Solanum lycopersicum), active chemical ingredients (e.g. Mancozeb, Imidacloprid), or expert/institution names.
 3. Provide:
-   - A clear, simple 2-sentence summary in language "${params.farmerLanguage}".
-   - 3 actionable step-by-step bullet points.
-   - A critical safety alert.
+   - A clear, simple 2-sentence summary strictly in the farmer's selected language.
+   - 3 actionable step-by-step bullet points strictly in the farmer's selected language.
+   - A critical safety alert strictly in the farmer's selected language.
 
 Respond STRICTLY in JSON:
 {
@@ -1255,7 +1257,7 @@ Respond STRICTLY in JSON:
   "safetyAlert": "Safe handling and PPE reminder"
 }`;
 
-    const models = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-flash-latest'];
+    const models = ['gemini-4-hydrogen', 'gemini-3.1-flash-lite', 'gemini-flash-latest'];
     for (const model of models) {
       try {
         const response = await ai.models.generateContent({

@@ -1,0 +1,20 @@
+[
+  {
+    "farmId": "12.5233_76.8972",
+    "userId": "anonymous-farmer",
+    "observationDate": "2026-12-01T05:35:35.224000Z",
+    "ndviMean": 0.754,
+    "ndviMin": -0.024,
+    "ndviMax": 0.999,
+    "ndviValidCoverage": 100,
+    "ndmiMean": 0.043,
+    "ndmiMin": -0.854,
+    "ndmiMax": 0.694,
+    "ndmiValidCoverage": 100,
+    "stressAreaPercentage": 12.4,
+    "weatherSummary": "14d rain 12mm, avg max 29C",
+    "dataQuality": "GOOD",
+    "processingVersion": "3.2.0-real-boa-scl",
+    "createdAt": "2026-12-05T14:08:11.789Z"
+  }
+]

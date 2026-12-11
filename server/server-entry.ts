@@ -8,6 +8,9 @@ import { handleSchemesApiRoute } from './schemes-router.ts';
 import { handleExpertApiRoute } from './expert-router.ts';
 import { handleSatelliteApiRoute } from './satellite-router.ts';
 import { handleCropApiRoute } from './crop-router.ts';
+import { handleNewsApiRoute } from './news-router.ts';
+import { handleSmartFarmApiRoute } from './smart-farm-router.ts';
+import { handleFarmArchitectApiRoute } from './farm-architect-router.ts';
 
 // AI Studio / Cloud Run architecture:
 // - Cloud Run injects process.env.PORT (typically 8080) and sends startup/liveness health probes to that port.
@@ -193,24 +196,17 @@ const requestHandler = async (req: http.IncomingMessage, res: http.ServerRespons
       const handled = await handleCropApiRoute(req, res, pathname);
       if (handled) return;
     }
-    if (pathname === '/api/news' || pathname === '/api/news/') {
-      res.writeHead(200, {
-        'Content-Type': 'application/json; charset=utf-8',
-        'Access-Control-Allow-Origin': '*',
-      });
-      res.end(
-        JSON.stringify({
-          success: true,
-          total: 4,
-          news: [
-            { id: 1, tag: 'Weather watch', title: 'Light rain likely across northern Karnataka & Maharashtra', body: 'A short shower is expected late tomorrow. Keep harvested produce covered and avoid chemical sprays before rain.', time: 'Today · 06:40' },
-            { id: 2, tag: 'Market', title: 'Tur dal & Cotton prices steady at key yard centers', body: 'Arrivals are normal this week. Compare at least two buyers before accepting a rate.', time: 'Yesterday · 17:20' },
-            { id: 3, tag: 'Field note', title: 'Check mango panicles and vegetable leaves after morning dew', body: 'Look under leaves for tiny pale spots or hoppers. Early checking makes treatment simpler and cheaper.', time: 'Yesterday · 09:15' },
-            { id: 4, tag: 'Government', title: 'PM-KISAN instalment status can be verified online', body: 'Keep your registered mobile number ready when checking the latest instalment update on the portal.', time: '18 Jun · 11:00' },
-          ],
-        }),
-      );
-      return;
+    if (pathname.startsWith('/api/news')) {
+      const handled = await handleNewsApiRoute(req, res, pathname);
+      if (handled) return;
+    }
+    if (pathname.startsWith('/api/smart-farm')) {
+      const handled = await handleSmartFarmApiRoute(req, res, pathname);
+      if (handled) return;
+    }
+    if (pathname.startsWith('/api/farm-architect')) {
+      const handled = await handleFarmArchitectApiRoute(req, res, pathname);
+      if (handled) return;
     }
 
     // 3. Static file serving (production SPA)

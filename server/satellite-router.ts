@@ -2,13 +2,50 @@ import http from 'node:http';
 import {
   analyzeFarmVegetation,
   getFarmHistoricalAnalysis,
+  compareTwoObservations,
   generatePredictiveIntelligence,
   askPredictiveFarmAi,
+  askKrishiSatelliteAssistant,
   type FarmAnalysisRequest,
   type FarmHistoryRequest,
+  type CompareObservationsRequest,
   type FarmPredictiveRequest,
   type AskPredictiveAiRequest,
+  type SatelliteAssistantRequest,
 } from './satellite-service.ts';
+
+function isValidCoordinate(lat: unknown, lng: unknown): boolean {
+  return (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
+function validateGeometry(body: { center?: { lat: number; lng: number }; polygon?: Array<{ lat: number; lng: number }> }): string | null {
+  if (!body.polygon && !body.center) {
+    return 'Missing farm coordinates. Provide polygon array or center point.';
+  }
+  if (body.center && !isValidCoordinate(body.center.lat, body.center.lng)) {
+    return 'Invalid center latitude or longitude values.';
+  }
+  if (body.polygon) {
+    if (!Array.isArray(body.polygon) || body.polygon.length < 3 || body.polygon.length > 200) {
+      return 'Polygon must contain between 3 and 200 coordinate points.';
+    }
+    for (const pt of body.polygon) {
+      if (!pt || !isValidCoordinate(pt.lat, pt.lng)) {
+        return 'Polygon contains invalid latitude or longitude coordinates.';
+      }
+    }
+  }
+  return null;
+}
 
 function sendJson(res: http.ServerResponse, statusCode: number, data: any) {
   res.writeHead(statusCode, {
@@ -25,8 +62,7 @@ function parseJsonBody<T>(req: http.IncomingMessage): Promise<T> {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk;
-      // 10MB limit guard
-      if (raw.length > 10 * 1024 * 1024) {
+      if (raw.length > 2 * 1024 * 1024) {
         reject(new Error('Request payload too large'));
       }
     });
@@ -53,7 +89,6 @@ export async function handleSatelliteApiRoute(
   res: http.ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  // CORS Preflight
   if (req.method === 'OPTIONS') {
     sendJson(res, 204, {});
     return true;
@@ -63,35 +98,40 @@ export async function handleSatelliteApiRoute(
   if (pathname === '/api/satellite' || pathname === '/api/satellite/' || pathname === '/api/satellite/health' || pathname === '/api/satellite/status') {
     sendJson(res, 200, {
       status: 'ok',
-      service: 'Copernicus Sentinel-2 Vegetation Intelligence Phase 3',
-      version: '3.0.0',
+      service: 'KRISHI RAKSHAK 2.0 Satellite Intelligence (Sentinel-2 L2A & Landsat C2-L2)',
+      version: '3.2.0',
       copernicusConnected: true,
       supportedBands: [
-        'B04 (Red 665nm)',
-        'B08 (NIR 842nm)',
-        'B11 (SWIR 1610nm)',
+        'B02 (Blue 490nm, 10m)',
+        'B03 (Green 560nm, 10m)',
+        'B04 (Red 665nm, 10m)',
+        'B08 (NIR 842nm, 10m)',
+        'B11 (SWIR1 1610nm, 20m)',
         'SCL (Scene Classification 20m)',
       ],
-      indices: ['NDVI (Canopy Vigor)', 'NDMI (Moisture Condition)'],
+      indices: [
+        'True-Color RGB (BOA Reflectance)',
+        'NDVI (Canopy Vigor)',
+        'EVI (Enhanced Vegetation Index)',
+        'NDWI (McFeeters Surface Water)',
+        'NDMI (Gao Canopy Water)',
+      ],
       productLevel: 'Level-2A Bottom-Of-Atmosphere Surface Reflectance',
       capabilities: [
-        'Real-time farm boundary clipping',
-        'Historical vegetation monitoring (30d - 1yr)',
-        'NDMI Moisture intelligence',
-        'Weather + Satellite correlation',
-        'Automatic stress detection & alerts',
-        'Vegetation change mapping',
-        'Phase 3 Predictive farm intelligence & risk engine',
-        'Vegetation trajectory forecast (7-14 days)',
-        'Ground inspection prioritized recommendations',
-        'Krishi AI multi-factor predictive synthesis',
+        'Real-time polygon clipping & area calculation',
+        'True-Color RGB + NDVI + EVI + NDWI + NDMI real COG rasters',
+        'SCL 20m cloud/shadow masking & Landsat 8/9 C2-L2 fallback',
+        'Real multi-date historical COG observations & pixel-level change maps',
+        'Two-date comparison & 7d/15d/30d/Seasonal window comparisons',
+        'Crop stress screening & weather correlation (Open-Meteo)',
+        'KRISHI SATELLITE AI grounded Q&A assistant',
       ],
       timestamp: new Date().toISOString(),
     });
     return true;
   }
 
-  // 2. Analyze Farm endpoint (Phase 1 + NDMI)
+  // 2. Analyze Farm endpoint (Real Sentinel-2/Landsat BOA + True-Color RGB + NDVI + EVI + NDWI + NDMI)
   if (pathname === '/api/satellite/analyze') {
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Method Not Allowed. Use POST.' });
@@ -100,17 +140,9 @@ export async function handleSatelliteApiRoute(
 
     try {
       const body = await parseJsonBody<FarmAnalysisRequest>(req);
-
-      // Validate coordinates
-      if (!body.polygon && !body.center) {
-        sendJson(res, 400, {
-          error: 'Missing farm coordinates. Provide polygon array or center point.',
-        });
-        return true;
-      }
-
-      if (body.center && (isNaN(body.center.lat) || isNaN(body.center.lng))) {
-        sendJson(res, 400, { error: 'Invalid latitude or longitude numbers.' });
+      const geomError = validateGeometry(body);
+      if (geomError) {
+        sendJson(res, 400, { success: false, error: geomError });
         return true;
       }
 
@@ -118,19 +150,17 @@ export async function handleSatelliteApiRoute(
       sendJson(res, 200, result);
       return true;
     } catch (err: any) {
-      console.error('[Satellite Router] Error in analyze endpoint:', err);
+      console.error('[Satellite Router] Error in analyze endpoint:', err?.message);
       sendJson(res, 500, {
         success: false,
         error: 'Satellite analysis failed',
-        message:
-          err?.message || 'Satellite service is temporarily unable to retrieve data for this location.',
-        stack: err?.stack,
+        message: 'Satellite service is temporarily unable to retrieve data for this location.',
       });
       return true;
     }
   }
 
-  // 3. Historical Monitoring endpoint (Phase 2)
+  // 3. Historical Monitoring endpoint (Real multi-pass COG extraction)
   if (pathname === '/api/satellite/history') {
     if (req.method !== 'POST') {
       sendJson(res, 405, { error: 'Method Not Allowed. Use POST.' });
@@ -139,11 +169,9 @@ export async function handleSatelliteApiRoute(
 
     try {
       const body = await parseJsonBody<FarmHistoryRequest>(req);
-
-      if (!body.polygon && !body.center) {
-        sendJson(res, 400, {
-          error: 'Missing farm coordinates. Provide polygon array or center point.',
-        });
+      const geomError = validateGeometry(body);
+      if (geomError) {
+        sendJson(res, 400, { success: false, error: geomError });
         return true;
       }
 
@@ -151,12 +179,72 @@ export async function handleSatelliteApiRoute(
       sendJson(res, 200, historyResult);
       return true;
     } catch (err: any) {
-      console.error('[Satellite Router] Error in history endpoint:', err);
+      console.error('[Satellite Router] Error in history endpoint:', err?.message);
       sendJson(res, 500, {
         success: false,
         error: 'Historical satellite analysis failed',
-        message:
-          err?.message || 'Unable to retrieve historical satellite scenes for this location.',
+        message: 'Unable to retrieve historical satellite scenes for this location.',
+      });
+      return true;
+    }
+  }
+
+  // 3b. Two-Date Observation Comparison endpoint (Module 6)
+  if (pathname === '/api/satellite/compare') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method Not Allowed. Use POST.' });
+      return true;
+    }
+
+    try {
+      const body = await parseJsonBody<CompareObservationsRequest>(req);
+      const geomError = validateGeometry(body);
+      if (geomError) {
+        sendJson(res, 400, { success: false, error: geomError });
+        return true;
+      }
+      if (!body.observationAId || !body.observationBId) {
+        sendJson(res, 400, { success: false, error: 'Both observationAId and observationBId are required.' });
+        return true;
+      }
+
+      const comparisonResult = await compareTwoObservations(body);
+      sendJson(res, comparisonResult.success ? 200 : 400, comparisonResult);
+      return true;
+    } catch (err: any) {
+      console.error('[Satellite Router] Error in compare endpoint:', err?.message);
+      sendJson(res, 500, {
+        success: false,
+        error: 'Observation comparison failed',
+        message: 'Unable to compare selected observations.',
+      });
+      return true;
+    }
+  }
+
+  // 3c. KRISHI SATELLITE AI Assistant endpoint (Module 7)
+  if (pathname === '/api/satellite/assistant') {
+    if (req.method !== 'POST') {
+      sendJson(res, 405, { error: 'Method Not Allowed. Use POST.' });
+      return true;
+    }
+
+    try {
+      const body = await parseJsonBody<SatelliteAssistantRequest>(req);
+      if (!body.question || typeof body.question !== 'string' || body.question.trim().length < 2) {
+        sendJson(res, 400, { success: false, error: 'Please enter a question (at least 2 characters).' });
+        return true;
+      }
+
+      const aiResponse = await askKrishiSatelliteAssistant(body);
+      sendJson(res, 200, { success: true, ...aiResponse });
+      return true;
+    } catch (err: any) {
+      console.error('[Satellite Router] Error in assistant endpoint:', err?.message);
+      sendJson(res, 500, {
+        success: false,
+        error: 'Krishi Satellite AI request failed',
+        message: 'Unable to generate satellite AI interpretation right now.',
       });
       return true;
     }
@@ -171,11 +259,9 @@ export async function handleSatelliteApiRoute(
 
     try {
       const body = await parseJsonBody<FarmPredictiveRequest>(req);
-
-      if (!body.polygon && !body.center) {
-        sendJson(res, 400, {
-          error: 'Missing farm coordinates. Provide polygon array or center point.',
-        });
+      const geomError = validateGeometry(body);
+      if (geomError) {
+        sendJson(res, 400, { success: false, error: geomError });
         return true;
       }
 
@@ -183,12 +269,11 @@ export async function handleSatelliteApiRoute(
       sendJson(res, 200, predictiveResult);
       return true;
     } catch (err: any) {
-      console.error('[Satellite Router] Error in predictive endpoint:', err);
+      console.error('[Satellite Router] Error in predictive endpoint:', err?.message);
       sendJson(res, 500, {
         success: false,
         error: 'Predictive intelligence failed',
-        message:
-          err?.message || 'Unable to generate predictive intelligence for this farm location.',
+        message: 'Unable to generate predictive intelligence for this farm location.',
       });
       return true;
     }
@@ -203,7 +288,7 @@ export async function handleSatelliteApiRoute(
 
     try {
       const body = await parseJsonBody<AskPredictiveAiRequest>(req);
-      if (!body.question) {
+      if (!body.question || typeof body.question !== 'string' || !body.question.trim()) {
         sendJson(res, 400, { error: 'Question is required.' });
         return true;
       }
@@ -212,11 +297,11 @@ export async function handleSatelliteApiRoute(
       sendJson(res, 200, aiResponse);
       return true;
     } catch (err: any) {
-      console.error('[Satellite Router] Error in predictive ask endpoint:', err);
+      console.error('[Satellite Router] Error in predictive ask endpoint:', err?.message);
       sendJson(res, 500, {
         success: false,
         error: 'Predictive AI assistance failed',
-        message: err?.message || 'Unable to generate predictive AI response.',
+        message: 'Unable to generate predictive AI response.',
       });
       return true;
     }

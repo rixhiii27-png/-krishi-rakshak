@@ -157,17 +157,17 @@ export const ExpertPage: React.FC<ExpertPageProps> = ({ initialTab = 'ask', user
           <div>
             <div className="flex items-center gap-2 flex-wrap mb-1">
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-black uppercase tracking-wider flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5" /> Verified ICAR & SAU Expert Network
+                <ShieldCheck className="w-3.5 h-3.5" /> {t('expert.verifiedExpert')}
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-teal-500/20 border border-teal-400/40 text-teal-300 text-[11px] font-bold">
-                22 Indian Languages Supported
+                {t('language.scheduled22')}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-white tracking-tight flex items-center gap-2.5">
-              <span>🌾 ASK AN EXPERT</span>
+              <span>🌾 {t('expert.title')}</span>
             </h1>
             <p className="text-sm sm:text-base text-emerald-200/90 font-medium mt-1 max-w-2xl">
-              Get trusted agricultural guidance from verified agronomists, plant pathologists, and soil scientists.
+              {t('expert.subtitle')}
             </p>
           </div>
 
@@ -180,9 +180,9 @@ export const ExpertPage: React.FC<ExpertPageProps> = ({ initialTab = 'ask', user
                   ? 'bg-amber-400/20 border-amber-400/60 text-amber-200 hover:bg-amber-400/30'
                   : 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200 hover:bg-emerald-500/30'
               }`}
-              title="Toggle between Real Production Mode (Genuine database records only) and ICAR/SAU Demo Dataset"
+              title="Toggle between Real Production Mode and ICAR/SAU Dataset"
             >
-              <span>{demoMode ? '🧪 Demo Mode (ICAR/SAU)' : '🛡️ Production (Real Data)'}</span>
+              <span>{demoMode ? '🧪 ICAR/SAU' : '🛡️ Live'}</span>
             </button>
 
             <div className="bg-emerald-900/60 border border-emerald-700/80 p-1.5 rounded-2xl flex items-center gap-1 shadow-inner">
@@ -192,7 +192,7 @@ export const ExpertPage: React.FC<ExpertPageProps> = ({ initialTab = 'ask', user
                   role === 'farmer' ? 'bg-emerald-500 text-slate-950 shadow-md' : 'text-emerald-200 hover:text-white'
                 }`}
               >
-                🌱 Farmer View
+                🌱 {t('mkt.roleFarmer')}
               </button>
               <button
                 onClick={() => handleRoleChange('expert')}
@@ -200,7 +200,7 @@ export const ExpertPage: React.FC<ExpertPageProps> = ({ initialTab = 'ask', user
                   role === 'expert' ? 'bg-amber-400 text-slate-950 shadow-md' : 'text-emerald-200 hover:text-white'
                 }`}
               >
-                👨‍🔬 Expert Desk
+                👨‍🔬 {t('expert.verifiedExpert')}
               </button>
               <button
                 onClick={() => handleRoleChange('admin')}
@@ -217,10 +217,7 @@ export const ExpertPage: React.FC<ExpertPageProps> = ({ initialTab = 'ask', user
         {/* STATUTORY AGRICULTURAL CHEMICAL SAFEGUARD NOTICE */}
         <div className="mt-4 pt-3.5 border-t border-emerald-800/80 flex items-start gap-2.5 text-xs text-emerald-300/90">
           <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-          <p>
-            <strong>Agricultural Safety Protocol:</strong> All expert advice complies with ICAR & CIBRC standards.
-            Follow certified container labels for dosages and wear protective equipment. AI pre-analysis provides initial triage, not final chemical prescriptions.
-          </p>
+          <p>{t('expert.subtitle')}</p>
         </div>
       </div>
 
@@ -238,7 +235,7 @@ export const ExpertPage: React.FC<ExpertPageProps> = ({ initialTab = 'ask', user
           }`}
         >
           <Sparkles className="w-4 h-4 text-emerald-400" />
-          <span>Ask a Question</span>
+          <span>{t('expert.tabAsk')}</span>
         </button>
 
         <button
@@ -253,7 +250,7 @@ export const ExpertPage: React.FC<ExpertPageProps> = ({ initialTab = 'ask', user
           }`}
         >
           <Search className="w-4 h-4 text-teal-400" />
-          <span>Find an Expert ({experts.filter((e) => e.verificationStatus === 'verified').length})</span>
+          <span>{t('expert.tabDirectory')} ({experts.filter((e) => e.verificationStatus === 'verified').length})</span>
         </button>
 
         <button
@@ -268,7 +265,7 @@ export const ExpertPage: React.FC<ExpertPageProps> = ({ initialTab = 'ask', user
           }`}
         >
           <Clock className="w-4 h-4 text-amber-400" />
-          <span>My Expert Questions</span>
+          <span>{t('expert.tabMyConsultations')}</span>
           {consultations.length > 0 && (
             <span className="w-5 h-5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px] flex items-center justify-center">
               {consultations.length}
@@ -629,17 +626,17 @@ const AskWizardView: React.FC<AskWizardViewProps> = ({
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
             <div>
               <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">
-                STEP 1 OF 3 &bull; PROBLEM DETAILS
+                {t('expert.eyebrow')}
               </span>
               <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
-                Describe Your Crop Issue 📝
+                {t('expert.askTitle')} 📝
               </h2>
             </div>
             <button
               onClick={onOpenFindExperts}
               className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1"
             >
-              <span>Or Choose Expert Directly</span>
+              <span>{t('expert.tabDirectory')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -648,20 +645,20 @@ const AskWizardView: React.FC<AskWizardViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 block">
-                Crop Name / Variety
+                {t('expert.selectCrop')}
               </label>
               <input
                 type="text"
                 value={cropName}
                 onChange={(e) => setCropName(e.target.value)}
-                placeholder="e.g. Tomato, Paddy, Cotton, Ragi"
+                placeholder={t('expert.selectCrop')}
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
               />
             </div>
 
             <div>
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 block">
-                Problem Category
+                {t('expert.selectCategory')}
               </label>
               <select
                 value={selectedCategory}
@@ -681,7 +678,7 @@ const AskWizardView: React.FC<AskWizardViewProps> = ({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <span>What are you observing in your field?</span>
+                <span>{t('expert.describeProblem')}</span>
               </label>
               <button
                 type="button"
@@ -693,13 +690,13 @@ const AskWizardView: React.FC<AskWizardViewProps> = ({
                 }`}
               >
                 <Mic className="w-3.5 h-3.5" />
-                <span>{isRecordingVoice ? '🔴 Stop Listening' : '🎙️ Speak (22 Languages)'}</span>
+                <span>{isRecordingVoice ? t('voice.stopListening') : t('voice.tapToSpeak')}</span>
               </button>
             </div>
             <textarea
               value={questionText}
               onChange={(e) => setQuestionText(e.target.value)}
-              placeholder="e.g. My tomato leaves have concentric brown spots with yellow borders. It started 3 days after heavy rains. What treatment should I apply?"
+              placeholder={t('expert.problemPlaceholder')}
               rows={3}
               className="w-full p-3.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
             />
@@ -709,7 +706,7 @@ const AskWizardView: React.FC<AskWizardViewProps> = ({
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                Attach Crop Photos (Max 4 &bull; Close-up, Leaf, Stem, Fruit)
+                {t('expert.uploadPhotos')}
               </label>
               <span className="text-[11px] text-slate-500 font-semibold">Low-Bandwidth Optimized</span>
             </div>
@@ -999,12 +996,12 @@ const AskWizardView: React.FC<AskWizardViewProps> = ({
             {isSubmitting ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Submitting Consultation...</span>
+                <span>{t('expert.submitting')}</span>
               </>
             ) : (
               <>
                 <Send className="w-4 h-4" />
-                <span>Submit to Verified Expert</span>
+                <span>{t('expert.submitQuestion')}</span>
               </>
             )}
           </button>
@@ -1689,13 +1686,13 @@ const ConsultationRoomView: React.FC<ConsultationRoomViewProps> = ({
                         onClick={() => setShowOriginalMap((prev) => ({ ...prev, [msg.id]: !prev[msg.id] }))}
                         className="text-[10px] text-emerald-700 dark:text-emerald-300 font-bold hover:underline"
                       >
-                        {isShowingOriginal ? 'Show Translated' : 'Show Original'}
+                        {isShowingOriginal ? t('common.showTranslated') : t('common.showOriginal')}
                       </button>
                     )}
                     <button
-                      onClick={() => handleSpeakMessage(isShowingOriginal ? msg.originalText || msg.text : msg.text, msg.originalLanguage)}
+                      onClick={() => handleSpeakMessage(isShowingOriginal ? msg.originalText || msg.text : msg.text, isShowingOriginal ? msg.originalLanguage : language)}
                       className="p-1 text-slate-500 hover:text-emerald-500"
-                      title="Listen with voice"
+                      title={t('voice.speakResponse')}
                     >
                       <Volume2 className="w-3.5 h-3.5" />
                     </button>
@@ -1853,11 +1850,7 @@ const ConsultationRoomView: React.FC<ConsultationRoomViewProps> = ({
               value={replyText}
               onChange={(e) => setReplyText(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && handleSendReply()}
-              placeholder={
-                currentUserRole === 'expert'
-                  ? 'Type professional diagnostic response, dosage, and cultural practices...'
-                  : 'Reply or ask for further clarification...'
-              }
+              placeholder={t('expert.replyPlaceholder')}
               className="flex-1 px-4 py-3 rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
             />
 
@@ -1867,7 +1860,7 @@ const ConsultationRoomView: React.FC<ConsultationRoomViewProps> = ({
               className="px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-md disabled:opacity-50 active:scale-95 transition-transform shrink-0"
             >
               <Send className="w-4 h-4" />
-              <span>Send</span>
+              <span>{t('expert.sendFollowUp')}</span>
             </button>
           </div>
         )}

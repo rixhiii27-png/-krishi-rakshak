@@ -19,6 +19,8 @@ import {
   Search,
 } from 'lucide-react';
 import { useLocationService } from '@/components/location-context';
+import { useI18n } from '@/components/i18n-context';
+import { getLocalizedWeatherCondition, getLocalizedFarmingAdvisory } from '@/lib/dynamic-translator';
 import { ALL_INDIAN_AGRICULTURAL_DISTRICTS } from '@/lib/location-service';
 
 function getWeatherIcon(weatherCode?: number, size = 28) {
@@ -47,10 +49,18 @@ export function HomeWeatherCard() {
     selectManualLocation,
   } = useLocationService();
 
+  const { t, language } = useI18n();
   const [showManualPicker, setShowManualPicker] = useState(false);
   const [manualSearch, setManualSearch] = useState('');
 
   const today = weather?.days && weather.days.length > 0 ? weather.days[0] : undefined;
+  const localizedAdvisory = weather
+    ? getLocalizedFarmingAdvisory(
+        today?.rainProbability ?? 0,
+        weather.current.temperature,
+        language,
+      )
+    : null;
 
   const filteredDistricts = manualSearch.trim()
     ? ALL_INDIAN_AGRICULTURAL_DISTRICTS.filter(
@@ -68,17 +78,17 @@ export function HomeWeatherCard() {
         <div>
           <div className="eyebrow" style={{ color: 'hsl(188 38% 28%)', display: 'flex', alignItems: 'center', gap: 6 }}>
             <Navigation size={13} className="spin" />
-            WEATHER TODAY · DETECTING GPS
+            {t('weather.currentWeather')}
           </div>
           <div style={{ marginTop: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <div className="skeleton" style={{ width: 36, height: 36, borderRadius: '50%' }} />
               <div>
                 <strong style={{ fontSize: 16, display: 'block', color: 'hsl(188 45% 20%)' }}>
-                  📍 Detecting your location...
+                  📍 {t('weather.detectLocation')}...
                 </strong>
                 <span style={{ fontSize: 12, opacity: 0.75 }}>
-                  Reading high-accuracy device GPS coordinates
+                  {t('common.loading')}
                 </span>
               </div>
             </div>
@@ -87,14 +97,14 @@ export function HomeWeatherCard() {
           </div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, paddingTop: 10, borderTop: '1px solid hsl(188 38% 28% / .15)' }}>
-          <span style={{ fontSize: 11, opacity: 0.8 }}>Please allow browser location prompt</span>
+          <span style={{ fontSize: 11, opacity: 0.8 }}>{t('weather.detectLocation')}</span>
           <button
             type="button"
             className="ghost-button"
             style={{ fontSize: 12, padding: '4px 10px', height: 'auto', borderColor: 'hsl(188 38% 19% / .24)' }}
             onClick={() => setShowManualPicker(true)}
           >
-            Choose manually
+            {t('weather.manualLocation')}
           </button>
         </div>
 
@@ -283,12 +293,12 @@ export function HomeWeatherCard() {
               {location?.source === 'gps' ? (
                 <>
                   <Navigation size={12} />
-                  WEATHER TODAY · CURRENT LOCATION
+                  {t('weather.currentWeather')}
                 </>
               ) : (
                 <>
                   <MapPin size={12} />
-                  WEATHER TODAY · MANUAL SELECTION
+                  {t('weather.currentWeather')}
                 </>
               )}
             </div>
@@ -334,7 +344,7 @@ export function HomeWeatherCard() {
             data-testid="button-refresh-weather-gps"
           >
             <RotateCcw size={12} className={weatherLoading || (status as string) === 'requesting' || (status as string) === 'detecting' ? 'spin' : ''} />
-            <span>↻ Refresh</span>
+            <span>{t('common.refresh')}</span>
           </button>
         </div>
 
@@ -379,10 +389,10 @@ export function HomeWeatherCard() {
                 {getWeatherIcon(weather.current.weatherCode, 32)}
                 <div>
                   <span style={{ fontSize: 14, fontWeight: 500, color: 'hsl(188 45% 20%)', display: 'block' }}>
-                    {weather.current.condition}
+                    {getLocalizedWeatherCondition(weather.current.condition, language)}
                   </span>
                   <span style={{ fontSize: 11, opacity: 0.75 }}>
-                    Feels like {Math.round(weather.current.feelsLike)}°C
+                    {t('weather.feelsLike')} {Math.round(weather.current.feelsLike)}°C
                   </span>
                 </div>
               </div>
@@ -406,15 +416,15 @@ export function HomeWeatherCard() {
               }}
             >
               <div>
-                <span style={{ opacity: 0.75, display: 'block', fontSize: 10 }}>Rain Risk</span>
+                <span style={{ opacity: 0.75, display: 'block', fontSize: 10 }}>{t('weather.rainChance')}</span>
                 <strong style={{ color: 'hsl(188 60% 25%)' }}>{today?.rainProbability ?? 0}%</strong>
               </div>
               <div>
-                <span style={{ opacity: 0.75, display: 'block', fontSize: 10 }}>Wind</span>
+                <span style={{ opacity: 0.75, display: 'block', fontSize: 10 }}>{t('weather.wind')}</span>
                 <strong style={{ color: 'hsl(188 60% 25%)' }}>{Math.round(weather.current.windSpeed)} km/h</strong>
               </div>
               <div>
-                <span style={{ opacity: 0.75, display: 'block', fontSize: 10 }}>Humidity</span>
+                <span style={{ opacity: 0.75, display: 'block', fontSize: 10 }}>{t('weather.humidity')}</span>
                 <strong style={{ color: 'hsl(188 60% 25%)' }}>{weather.current.humidity}%</strong>
               </div>
             </div>
@@ -432,7 +442,7 @@ export function HomeWeatherCard() {
                 borderLeft: '3px solid hsl(188 48% 40%)',
               }}
             >
-              {weather.interpretation}
+              {language === 'en' ? weather.interpretation : localizedAdvisory?.advice || weather.interpretation}
             </div>
           </>
         ) : weatherError ? (
@@ -449,10 +459,10 @@ export function HomeWeatherCard() {
           {location?.source === 'gps' ? (
             <>
               <CheckCircle2 size={11} color="hsl(164 50% 36%)" />
-              Live GPS Feed
+              {t('weather.detectLocation')}
             </>
           ) : (
-            'Manual District'
+            t('weather.manualLocation')
           )}
         </span>
         <Link
@@ -470,7 +480,7 @@ export function HomeWeatherCard() {
           }}
           data-testid="link-weather-detail"
         >
-          Full 6-day forecast <ChevronRight size={14} />
+          {t('weather.forecast5Day')} <ChevronRight size={14} />
         </Link>
       </div>
     </section>

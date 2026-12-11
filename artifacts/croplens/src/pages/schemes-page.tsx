@@ -340,14 +340,14 @@ export const SchemesPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <span className="text-xl">🏛️</span>
                 <h1 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
-                  Government Schemes
+                  {t('schemes.title')}
                 </h1>
                 <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                  <ShieldCheck className="w-3 h-3" /> Official Verified
+                  <ShieldCheck className="w-3 h-3" /> {t('schemes.verifiedOfficial')}
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 font-medium line-clamp-1">
-                Find government benefits, subsidies, and support relevant to your farm
+                {t('schemes.subtitle')}
               </p>
             </div>
           </div>
@@ -358,7 +358,7 @@ export const SchemesPage: React.FC = () => {
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold hover:bg-emerald-100 transition-colors"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Farm Profile</span>
+              <span>{t('profile.title')}</span>
             </button>
 
             <button
@@ -439,7 +439,7 @@ export const SchemesPage: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by scheme name (e.g. PM-KISAN, PMFBY, crop insurance, Karnataka, solar)..."
+              placeholder={t('schemes.searchPlaceholder')}
               className="w-full pl-11 pr-10 py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
             {searchQuery && (
@@ -486,19 +486,19 @@ export const SchemesPage: React.FC = () => {
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                   }`}
                 >
-                  {lvl === 'all' ? 'All Jurisdictions' : lvl === 'central' ? 'Central Schemes' : 'State Schemes'}
+                  {lvl === 'all' ? t('common.all') : lvl === 'central' ? t('schemes.centralSchemes') : t('schemes.stateSchemes')}
                 </button>
               ))}
             </div>
 
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500 font-bold">Filter State:</span>
+              <span className="text-xs text-slate-500 font-bold">{t('common.filter')}:</span>
               <select
                 value={selectedStateFilter}
                 onChange={(e) => setSelectedStateFilter(e.target.value)}
                 className="text-xs font-bold py-1.5 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               >
-                <option value="All">All States (Nationwide)</option>
+                <option value="All">{t('schemes.allStates')}</option>
                 {INDIAN_STATES.filter((s) => s !== 'All India').map((st) => (
                   <option key={st} value={st}>
                     {st}
@@ -524,34 +524,34 @@ export const SchemesPage: React.FC = () => {
           <div className="py-20 text-center">
             <RefreshCw className="w-9 h-9 text-emerald-500 animate-spin mx-auto mb-3" />
             <p className="text-base font-black text-slate-800 dark:text-slate-200">
-              Loading verified government schemes...
+              {t('common.loading')}
             </p>
             <p className="text-xs text-slate-500 mt-1">
-              Connecting to official Central and State Ministry registries
+              {t('schemes.subtitle')}
             </p>
           </div>
         ) : fetchError && displayedSchemes.length === 0 ? (
           <div className="py-16 text-center bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-900/50 p-8">
             <span className="text-4xl mb-3 block">⚠️</span>
             <h3 className="text-base font-black text-slate-900 dark:text-white">
-              Unable to load schemes. Please try again.
+              {t('common.errorTitle')}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-              The scheme database could not be retrieved. Please check your connection and retry.
+              {t('common.errorDesc')}
             </p>
             <button
               onClick={loadAllSchemes}
               className="mt-4 px-5 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-black shadow-md hover:bg-emerald-500"
             >
-              Retry Connection
+              {t('common.retry')}
             </button>
           </div>
         ) : displayedSchemes.length === 0 ? (
           <div className="py-16 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-8">
             <span className="text-4xl mb-3 block">🔍</span>
-            <h3 className="text-base font-black text-slate-900 dark:text-white">No Schemes Found</h3>
+            <h3 className="text-base font-black text-slate-900 dark:text-white">{t('schemes.noSchemesFound')}</h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-sm mx-auto">
-              We could not find any active schemes matching your current filters. Try changing your category or clearing the search query.
+              {t('schemes.subtitle')}
             </p>
             <button
               onClick={() => {
@@ -563,7 +563,7 @@ export const SchemesPage: React.FC = () => {
               }}
               className="mt-4 px-4 py-2 rounded-2xl bg-emerald-600 text-white text-xs font-bold shadow-md hover:bg-emerald-500"
             >
-              Reset All Filters
+              {t('scan.resetAll')}
             </button>
           </div>
         ) : (
@@ -658,7 +658,7 @@ export const SchemesPage: React.FC = () => {
                     {/* Potential Benefit Box */}
                     <div className="mt-3 p-3 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60">
                       <span className="text-[10px] font-black uppercase text-emerald-800 dark:text-emerald-400 tracking-wider block">
-                        Potential Benefit
+                        {t('schemes.benefits')}
                       </span>
                       <p className="text-xs sm:text-sm font-black text-emerald-950 dark:text-emerald-100 mt-0.5 leading-snug">
                         {scheme.benefits}
@@ -668,12 +668,12 @@ export const SchemesPage: React.FC = () => {
                     {/* Who may be eligible */}
                     <div className="mt-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800">
                       <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-0.5">
-                        Who may be eligible
+                        {t('schemes.eligibility')}
                       </span>
                       <p className="text-xs text-slate-700 dark:text-slate-300 font-medium line-clamp-2">
                         {(scheme.eligibility && scheme.eligibility[0]) ||
                           (scheme.eligibilityCriteria && scheme.eligibilityCriteria[0]) ||
-                          'You may be eligible based on published criteria.'}
+                          t('schemes.checkEligibility')}
                       </p>
                     </div>
 
@@ -682,12 +682,12 @@ export const SchemesPage: React.FC = () => {
                       <div className="flex items-center gap-1 truncate max-w-[55%]">
                         <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                         <span className="truncate">
-                          State: {(scheme.states || scheme.statesCovered || ['All India']).join(', ')}
+                          {(scheme.states || scheme.statesCovered || ['All India']).join(', ')}
                         </span>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <CheckCircle2 className="w-3 h-3 text-emerald-500" />
-                        <span>Verified: {scheme.last_verified || scheme.lastVerifiedDate}</span>
+                        <span>{scheme.last_verified || scheme.lastVerifiedDate}</span>
                       </div>
                     </div>
                   </div>
@@ -703,7 +703,7 @@ export const SchemesPage: React.FC = () => {
                       }}
                       className="py-2 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-[11px] font-black transition-colors text-center"
                     >
-                      VIEW DETAILS
+                      {t('common.learnMore')}
                     </button>
 
                     <button
@@ -715,7 +715,7 @@ export const SchemesPage: React.FC = () => {
                       }}
                       className="py-2 px-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black transition-colors text-center shadow-xs"
                     >
-                      HOW TO APPLY
+                      {t('schemes.howToApply')}
                     </button>
 
                     <a
@@ -725,7 +725,7 @@ export const SchemesPage: React.FC = () => {
                       onClick={(e) => e.stopPropagation()}
                       className="py-2 px-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-black transition-colors flex items-center justify-center gap-1 text-center"
                     >
-                      <span>OFFICIAL</span>
+                      <span>{t('schemes.officialPortal')}</span>
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
@@ -801,7 +801,7 @@ export const SchemesPage: React.FC = () => {
                     : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                Scheme Details & Benefits
+                {t('schemes.benefits')} & {t('schemes.eligibility')}
               </button>
               <button
                 type="button"
@@ -812,7 +812,7 @@ export const SchemesPage: React.FC = () => {
                     : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                How to Apply & Documents
+                {t('schemes.howToApply')} & {t('schemes.documentsRequired')}
               </button>
             </div>
 

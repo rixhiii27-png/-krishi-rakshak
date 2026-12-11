@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { offlineStore, type SavedScanResult, type UserFeedback } from '@/lib/offline-store';
 import { searchPlantDatabase } from '@/lib/plant-search';
+import { useI18n } from '@/components/i18n-context';
 import { Link } from 'wouter';
 
 interface ScansViewProps {
@@ -24,6 +25,7 @@ interface ScansViewProps {
 }
 
 export function ScansView({ onSelectScan, onNavigateToCrop }: ScansViewProps) {
+  const { t, formatDate } = useI18n();
   const [scans, setScans] = useState<SavedScanResult[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterFeedback, setFilterFeedback] = useState<'all' | 'correct' | 'incorrect' | 'unreviewed'>('all');
@@ -96,15 +98,7 @@ export function ScansView({ onSelectScan, onNavigateToCrop }: ScansViewProps) {
   });
 
   const formatRelativeTime = (timestamp: number) => {
-    const diffSec = Math.floor((Date.now() - timestamp) / 1000);
-    if (diffSec < 60) return 'Just now';
-    if (diffSec < 3600) return `${Math.floor(diffSec / 60)} min ago`;
-    if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} hours ago`;
-    return new Date(timestamp).toLocaleDateString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    });
+    return formatDate(timestamp);
   };
 
   return (
@@ -132,28 +126,28 @@ export function ScansView({ onSelectScan, onNavigateToCrop }: ScansViewProps) {
             </span>
           </div>
           <h2 style={{ fontSize: 20, margin: '6px 0 2px', fontFamily: 'var(--app-font-serif)' }}>
-            Diagnostic Scans Archive
+            {t('scan.historyTitle')}
           </h2>
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-            Instant offline access to past plant diagnoses, disease alerts, and scientific management records.
+            {t('common.offlineNote')}
           </p>
         </div>
 
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <Link href="/scan" className="primary-button" style={{ fontSize: 13, height: 38 }} data-testid="button-new-scan-from-archive">
             <Camera size={15} />
-            New Field Scan
+            {t('nav.scan')}
           </Link>
           {scans.length > 0 && (
             <button
               className="ghost-button"
               onClick={handleClearAll}
               style={{ fontSize: 12, height: 38, color: 'hsl(var(--destructive))' }}
-              title="Clear device scan history"
+              title={t('common.delete')}
               data-testid="button-clear-all-scans"
             >
               <Trash2 size={15} />
-              Clear
+              {t('common.delete')}
             </button>
           )}
         </div>
@@ -170,7 +164,7 @@ export function ScansView({ onSelectScan, onNavigateToCrop }: ScansViewProps) {
             type="text"
             className="text-input"
             style={{ paddingLeft: 36, height: 38, fontSize: 13 }}
-            placeholder="Search scans by plant, scientific name, or disease..."
+            placeholder={t('common.search')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             data-testid="input-search-scans"
@@ -183,10 +177,10 @@ export function ScansView({ onSelectScan, onNavigateToCrop }: ScansViewProps) {
               key={mode}
               className={`filter-chip ${filterFeedback === mode ? 'active' : ''}`}
               onClick={() => setFilterFeedback(mode)}
-              style={{ fontSize: 12, textTransform: 'capitalize' }}
+              style={{ fontSize: 12 }}
               data-testid={`filter-scan-${mode}`}
             >
-              {mode === 'all' ? 'All Scans' : mode === 'unreviewed' ? 'Pending Review' : mode}
+              {mode === 'all' ? t('common.all') : mode === 'correct' ? t('common.yes') : mode === 'incorrect' ? t('common.no') : t('mkt.orderPending')}
             </button>
           ))}
         </div>
@@ -197,16 +191,14 @@ export function ScansView({ onSelectScan, onNavigateToCrop }: ScansViewProps) {
         <div className="card card-padding empty-state" style={{ padding: '40px 20px', textAlign: 'center' }}>
           <ScanLine size={36} color="hsl(var(--muted-foreground))" style={{ margin: '0 auto 12px' }} />
           <h3 style={{ fontSize: 16, margin: '0 0 4px', fontFamily: 'var(--app-font-serif)' }}>
-            No past scans found
+            {t('scan.historyTitle')}
           </h3>
           <p className="muted" style={{ fontSize: 13, margin: '0 0 16px' }}>
-            {searchQuery
-              ? `No saved diagnosis matches "${searchQuery}". Try searching by crop name or disease.`
-              : 'Scan crops with Crop Lens to build your local diagnostic history.'}
+            {t('scan.noHistory')}
           </p>
           <Link href="/scan" className="primary-button" style={{ display: 'inline-flex', margin: '0 auto' }}>
             <Camera size={15} />
-            Start First Scan
+            {t('nav.scan')}
           </Link>
         </div>
       ) : (

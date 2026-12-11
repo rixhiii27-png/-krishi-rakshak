@@ -18,28 +18,29 @@ import { KrishiLogo } from '@/components/krishi-logo';
 import { type AppLanguage, languageOptions } from '@/lib/i18n';
 import { speakText } from '@/lib/voice';
 import { ALL_INDIAN_AGRICULTURAL_DISTRICTS } from '@/lib/location-service';
+import { getLocalizedCropName } from '@/lib/dynamic-translator';
 
 interface OnboardingFlowProps {
   onComplete: (userName: string, authType: string) => void;
 }
 
 const COMMON_INDIAN_CROPS = [
-  { id: 'wheat', name: 'Wheat / गेहूँ', icon: '🌾' },
-  { id: 'rice', name: 'Rice (Paddy) / धान', icon: '🍚' },
-  { id: 'cotton', name: 'Cotton / कपास', icon: '🌱' },
-  { id: 'tomato', name: 'Tomato / टमाटर', icon: '🍅' },
-  { id: 'sugarcane', name: 'Sugarcane / गन्ना', icon: '🎋' },
-  { id: 'potato', name: 'Potato / आलू', icon: '🥔' },
-  { id: 'onion', name: 'Onion / प्याज', icon: '🧅' },
-  { id: 'maize', name: 'Maize (Corn) / मक्का', icon: '🌽' },
-  { id: 'mustard', name: 'Mustard / सरसों', icon: '🌼' },
-  { id: 'soybean', name: 'Soybean / सोयाबीन', icon: '🌿' },
-  { id: 'mango', name: 'Mango / आम', icon: '🥭' },
-  { id: 'chilli', name: 'Chilli / मिर्च', icon: '🌶️' },
+  { id: 'wheat', name: 'Wheat', icon: '🌾' },
+  { id: 'rice', name: 'Rice', icon: '🍚' },
+  { id: 'cotton', name: 'Cotton', icon: '🌱' },
+  { id: 'tomato', name: 'Tomato', icon: '🍅' },
+  { id: 'sugarcane', name: 'Sugarcane', icon: '🎋' },
+  { id: 'potato', name: 'Potato', icon: '🥔' },
+  { id: 'onion', name: 'Onion', icon: '🧅' },
+  { id: 'maize', name: 'Maize', icon: '🌽' },
+  { id: 'mustard', name: 'Mustard', icon: '🌼' },
+  { id: 'soybean', name: 'Soybean', icon: '🌿' },
+  { id: 'mango', name: 'Mango', icon: '🥭' },
+  { id: 'chilli', name: 'Chilli', icon: '🌶️' },
 ];
 
 export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) => {
-  const { language, setLanguage } = useI18n();
+  const { language, setLanguage, t } = useI18n();
   const [step, setStep] = useState<'splash' | 'language' | 'name' | 'location' | 'crops'>('splash');
 
   const [userName, setUserName] = useState<string>(() => {
@@ -148,7 +149,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
           onClick={() => handleFinishOnboarding('guest')}
           className="text-xs font-bold px-4 py-2 rounded-full bg-emerald-900/80 text-emerald-300 border border-emerald-700/60 hover:bg-emerald-800 active:scale-95 transition-all shadow-sm cursor-pointer ml-auto"
         >
-          Skip & Enter App &rarr;
+          {t('onboarding.skip')} &rarr;
         </button>
       </div>
 
@@ -189,7 +190,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 transition={{ delay: 0.25 }}
                 className="text-emerald-300 font-bold text-base sm:text-lg max-w-xs mx-auto mb-6"
               >
-                Your AI Farming Companion
+                {t('onboarding.tagline')}
               </motion.p>
 
               <div className="w-36 h-2 bg-emerald-950 rounded-full overflow-hidden mb-6 border border-emerald-900">
@@ -205,7 +206,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 onClick={() => setStep('language')}
                 className="py-3 px-6 rounded-2xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-sm font-bold hover:bg-emerald-500/30 transition-all flex items-center gap-2"
               >
-                <span>Start Now / शुरू करें</span>
+                <span>{t('profile.onboardingGetStarted')}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </motion.div>
@@ -225,10 +226,10 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   <Globe className="w-6 h-6" />
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-black text-white mb-1">
-                  Choose Your Language
+                  {t('lang.choose')}
                 </h2>
                 <p className="text-emerald-300 font-medium text-sm">
-                  अपनी भाषा का चयन करें &bull; ಭಾಷೆಯನ್ನು ಆಯ್ಕೆಮಾಡಿ
+                  {t('lang.subtitle')}
                 </p>
               </div>
 
@@ -262,7 +263,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                             speakText(lang.native, lang.code);
                           }}
                           className="p-1 rounded-lg text-emerald-400 hover:bg-emerald-800/50"
-                          title="Listen pronunciation"
+                          title={t('common.listen')}
                         >
                           <Volume2 className="w-4 h-4" />
                         </span>
@@ -281,7 +282,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                 onClick={() => setStep('name')}
                 className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-lg shadow-xl hover:from-emerald-400 hover:to-teal-300 active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[52px]"
               >
-                <span>Continue &rarr;</span>
+                <span>{t('profile.onboardingNext')} &rarr;</span>
               </button>
             </motion.div>
           )}
@@ -300,16 +301,16 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   <User className="w-6 h-6" />
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-black text-white mb-1">
-                  What is your Name?
+                  {t('onboarding.nameTitle')}
                 </h2>
                 <p className="text-emerald-300 font-medium text-sm">
-                  आपका नाम क्या है? / ನಿಮ್ಮ ಹೆಸರೇನು?
+                  {t('onboarding.namePlaceholder')}
                 </p>
               </div>
 
               <div className="bg-emerald-950/70 border border-emerald-800/80 rounded-3xl p-5 shadow-xl mb-5">
                 <label className="block text-xs font-bold text-emerald-300 uppercase tracking-wider mb-2">
-                  Farmer Name / किसान का नाम
+                  {t('profile.displayName')}
                 </label>
                 <div className="relative">
                   <input
@@ -353,13 +354,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   onClick={() => setStep('language')}
                   className="py-3.5 px-5 rounded-2xl bg-emerald-900/50 border border-emerald-800 text-emerald-300 font-bold text-sm hover:bg-emerald-800/60 min-h-[48px]"
                 >
-                  <ArrowLeft className="w-4 h-4 inline mr-1" /> Back
+                  <ArrowLeft className="w-4 h-4 inline mr-1" /> {t('common.back')}
                 </button>
                 <button
                   onClick={() => setStep('location')}
                   className="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-base shadow-xl hover:from-emerald-400 hover:to-teal-300 active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px]"
                 >
-                  <span>Next: Location</span>
+                  <span>{t('profile.onboardingNext')}</span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
               </div>
@@ -432,13 +433,13 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   onClick={() => setStep('name')}
                   className="py-3.5 px-5 rounded-2xl bg-emerald-900/50 border border-emerald-800 text-emerald-300 font-bold text-sm hover:bg-emerald-800/60 min-h-[48px]"
                 >
-                  <ArrowLeft className="w-4 h-4 inline mr-1" /> Back
+                  <ArrowLeft className="w-4 h-4 inline mr-1" /> {t('common.back')}
                 </button>
                 <button
                   onClick={() => setStep('crops')}
                   className="flex-1 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-base shadow-xl hover:from-emerald-400 hover:to-teal-300 active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[48px]"
                 >
-                  <span>Next: My Crops</span>
+                  <span>{t('profile.onboardingNext')}</span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
               </div>
@@ -482,7 +483,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                       }`}
                     >
                       <span className="text-xl">{crop.icon}</span>
-                      <span className="text-xs font-bold truncate leading-tight">{crop.name}</span>
+                      <span className="text-xs font-bold truncate leading-tight">{getLocalizedCropName(crop.name, language)}</span>
                     </button>
                   );
                 })}
@@ -495,7 +496,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
                   onClick={() => handleFinishOnboarding('guest')}
                   className="w-full py-4 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-lg shadow-xl hover:from-emerald-400 hover:to-teal-300 active:scale-[0.99] transition-all flex items-center justify-center gap-2 min-h-[52px]"
                 >
-                  <span>Enter Krishi Rakshak (ऐप शुरू करें) &rarr;</span>
+                  <span>{t('profile.onboardingGetStarted')} &rarr;</span>
                 </button>
               </div>
             </motion.div>
@@ -504,7 +505,7 @@ export const OnboardingFlow: React.FC<OnboardingFlowProps> = ({ onComplete }) =>
       </div>
 
       <div className="relative z-10 p-3 text-center text-[11px] text-emerald-400/60 border-t border-emerald-900/40">
-        KRISHI RAKSHAK &bull; Indian Agricultural AI Companion &bull; 22 Languages
+        {t('app.brand')} &bull; {t('onboarding.tagline')}
       </div>
     </div>
   );

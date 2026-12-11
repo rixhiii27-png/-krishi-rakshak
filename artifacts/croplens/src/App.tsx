@@ -1,4 +1,4 @@
-import { type ChangeEvent, type FormEvent, type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, type ReactNode, Suspense, createContext, lazy, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Accessibility,
@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Box,
   Camera,
   Check,
   ChevronDown,
@@ -65,6 +66,7 @@ import { GeminiDiagnoseCard } from '@/components/gemini-diagnose-card';
 import { GeminiMarketCard } from '@/components/gemini-market-card';
 import { GeminiWeatherCard } from '@/components/gemini-weather-card';
 import { I18nProvider, useI18n } from '@/components/i18n-context';
+import { FirebaseAuthProvider } from '@/components/firebase-auth-context';
 import { LocationCard } from '@/components/location-card';
 import { LocationProvider, useLocationService } from '@/components/location-context';
 import { HomeWeatherCard } from '@/components/home-weather-card';
@@ -73,6 +75,8 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { LanguageSelector } from '@/components/language-selector';
 import { ScansView } from '@/components/scans-view';
 import { MarketplaceView } from '@/components/marketplace/marketplace-view';
+import { NewsIntelligenceView } from '@/components/news/news-intelligence-view';
+import { PricePredictorView } from '@/components/marketplace/price-predictor-view';
 import { cropGuides, findCropKnowledge, type DetailedCropKnowledge, marketListings, newsItems } from '@/lib/croplens-data';
 import { PLANT_DATABASE, type PlantRecord } from '@/lib/plant-database';
 import { searchPlantDatabase, type SearchMatchResult } from '@/lib/plant-search';
@@ -94,6 +98,8 @@ import { TrackerPage } from '@/pages/tracker-page';
 import { SchemesPage } from '@/pages/schemes-page';
 import { ExpertPage } from '@/pages/expert-page';
 import { SatellitePage } from '@/pages/satellite-page';
+const EcoFarmXPage = lazy(() => import('@/pages/ecofarm-x-page'));
+const FarmArchitectPage = lazy(() => import('@/pages/farm-architect-page'));
 import { CropKnowledgeEngine } from '@/components/crop-knowledge-engine';
 import { getLocalizedPlantName, getLocalizedCategory, getLocalizedWeatherCondition } from '@/lib/dynamic-translator';
 
@@ -146,6 +152,8 @@ const navItems = [
   { href: '/expert', key: 'nav.expert', icon: UserCheck },
   { href: '/crop-info', key: 'nav.cropGuides', icon: BookOpen },
   { href: '/tracker', key: 'nav.tracker', icon: Sprout },
+  { href: '/farm-architect', key: 'nav.farmArchitect', icon: Layers },
+  { href: '/ecofarm-x', key: 'nav.ecofarmX', icon: Box },
   { href: '/assistant', key: 'nav.assistant', icon: Sparkles },
   { href: '/schemes', key: 'nav.schemes', icon: Landmark },
   { href: '/scan', key: 'nav.scan', icon: ScanLine },
@@ -539,10 +547,10 @@ function ScanPage() {
     <Page>
       <div className="page-header">
         <div>
-          <span className="eyebrow">KRISHI RAKSHAK · CROP LENS</span>
-          <h1 className="page-title">Botanical & Pathology Lens</h1>
+          <span className="eyebrow">{t('scan.eyebrow')}</span>
+          <h1 className="page-title">{t('scan.botanicalTitle')}</h1>
           <p className="page-lede">
-            High-precision plant identification and disease diagnosis for crops, trees, weeds, and medicinal flora across India.
+            {t('scan.botanicalLede')}
           </p>
         </div>
         <Link href="/" className="ghost-button header-action" data-testid="link-back-home">
@@ -556,7 +564,7 @@ function ScanPage() {
           {/* Diagnostic Mode Selector */}
           <div>
             <label className="data-label" style={{ marginBottom: 8, display: 'block' }}>
-              <Microscope size={15} style={{ display: 'inline', marginRight: 6 }} /> Analysis Focus
+              <Microscope size={15} style={{ display: 'inline', marginRight: 6 }} /> {t('scan.analysisFocus')}
             </label>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button
@@ -571,7 +579,7 @@ function ScanPage() {
                 }}
                 onClick={() => setMode('comprehensive')}
               >
-                🌱 + 🔬 Full Identification & Pathology
+                🌱 + 🔬 {t('scan.modeComprehensive')}
               </button>
               <button
                 type="button"
@@ -585,7 +593,7 @@ function ScanPage() {
                 }}
                 onClick={() => setMode('identification')}
               >
-                🌿 Species & Plant ID
+                🌿 {t('scan.modeIdentification')}
               </button>
               <button
                 type="button"
@@ -599,7 +607,7 @@ function ScanPage() {
                 }}
                 onClick={() => setMode('disease')}
               >
-                🦠 Disease, Pest & Deficiency
+                🦠 {t('scan.modeDisease')}
               </button>
             </div>
           </div>
@@ -613,7 +621,7 @@ function ScanPage() {
                 </div>
                 <h2 className="card-title" style={{ marginTop: 8 }}>{t('scan.addPhoto')}</h2>
                 <p className="muted" style={{ fontSize: 13, lineHeight: 1.5, maxWidth: 360, margin: '6px auto 16px' }}>
-                  Upload clear photos of the leaf, flower, stem, or whole plant. You can add up to 4 photos for higher botanical accuracy.
+                  {t('scan.uploadHint')}
                 </p>
 
                 <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -632,14 +640,14 @@ function ScanPage() {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <span className="data-label" style={{ fontWeight: 600 }}>
-                  Captured Photos ({stagedImages.length}/4)
+                  {t('scan.capturedPhotos', { count: stagedImages.length })}
                 </span>
                 <button
                   className="ghost-button"
                   style={{ fontSize: 12, padding: '4px 8px' }}
                   onClick={() => setStagedImages([])}
                 >
-                  <RotateCcw size={13} /> Reset All
+                  <RotateCcw size={13} /> {t('scan.resetAll')}
                 </button>
               </div>
 
@@ -700,7 +708,7 @@ function ScanPage() {
                         <option value="flower">🌸 Flower</option>
                         <option value="fruit">🍎 Fruit / Pod</option>
                         <option value="stem">🪵 Stem / Bark</option>
-                        <option value="affected_area">⚠️ Symptom Area</option>
+                        <option value="affected_area">⚠️ {t('result.symptomArea')}</option>
                         <option value="full_plant">🪴 Whole Plant</option>
                       </select>
                     </div>
@@ -747,7 +755,7 @@ function ScanPage() {
           <div style={{ marginTop: 4 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <label className="data-label" htmlFor="farmer-voice-note" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Mic size={14} /> Farmer Observation or Question (Optional)
+                <Mic size={14} /> {t('scan.addVoiceNote')} ({t('common.optional')})
               </label>
               <button
                 type="button"
@@ -760,14 +768,14 @@ function ScanPage() {
                 }}
                 onClick={toggleVoice}
               >
-                {isListening ? '🔴 Stop Listening' : '🎙️ Speak (Hindi / Kannada / English)'}
+                {isListening ? t('voice.stopListening') : t('voice.tapToSpeak')}
               </button>
             </div>
             <textarea
               id="farmer-voice-note"
               value={voiceQuestion}
               onChange={(e) => setVoiceQuestion(e.target.value)}
-              placeholder="e.g. Leaves turning yellow from lower stem after recent heavy rainfall. Is this fungal blight or nutrient deficiency?"
+              placeholder={t('expert.problemPlaceholder')}
               rows={2}
               style={{
                 width: '100%',
@@ -818,7 +826,7 @@ function ScanPage() {
               </>
             ) : (
               <>
-                <ScanLine size={18} /> Run Botanical & Pathology Analysis <ArrowRight size={16} />
+                <ScanLine size={18} /> {t('scan.analyze')} <ArrowRight size={16} />
               </>
             )}
           </button>
@@ -827,66 +835,69 @@ function ScanPage() {
         {/* Right Column: Pre-capture Botanical Checklist & Instructions */}
         <section className="card card-padding" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="eyebrow">FIELD ACCURACY PROTOCOL</span>
+            <span className="eyebrow">{t('protocol.eyebrow')}</span>
             <button
+              type="button"
               className="ghost-button"
               style={{ fontSize: 12, padding: '2px 8px' }}
               onClick={() => setShowGuide(!showGuide)}
             >
-              {showGuide ? 'Collapse' : 'Expand'}
+              {showGuide ? t('protocol.collapse') : t('protocol.expand')}
             </button>
           </div>
 
           <h2 className="card-title" style={{ marginTop: -8 }}>
-            How to Capture for 95%+ Accuracy
+            {t('protocol.title')}
           </h2>
 
-          <div className="step-list">
-            <div className="step">
-              <span className="step-number">01</span>
-              <div>
-                <strong style={{ display: 'block', fontSize: 14 }}>Sharp Macro Detail of Leaf & Veins</strong>
-                <span style={{ fontSize: 13, opacity: 0.85 }}>
-                  Hold the camera 15–20 cm away. Ensure veins, serrated margins, and leaf texture are in crisp focus, not blurred.
-                </span>
+          {showGuide && (
+            <div className="step-list">
+              <div className="step">
+                <span className="step-number">01</span>
+                <div>
+                  <strong style={{ display: 'block', fontSize: 14 }}>{t('protocol.step1Title')}</strong>
+                  <span style={{ fontSize: 13, opacity: 0.85 }}>
+                    {t('protocol.step1Desc')}
+                  </span>
+                </div>
+              </div>
+              <div className="step">
+                <span className="step-number">02</span>
+                <div>
+                  <strong style={{ display: 'block', fontSize: 14 }}>{t('protocol.step2Title')}</strong>
+                  <span style={{ fontSize: 13, opacity: 0.85 }}>
+                    {t('protocol.step2Desc')}
+                  </span>
+                </div>
+              </div>
+              <div className="step">
+                <span className="step-number">03</span>
+                <div>
+                  <strong style={{ display: 'block', fontSize: 14 }}>{t('protocol.step3Title')}</strong>
+                  <span style={{ fontSize: 13, opacity: 0.85 }}>
+                    {t('protocol.step3Desc')}
+                  </span>
+                </div>
+              </div>
+              <div className="step">
+                <span className="step-number">04</span>
+                <div>
+                  <strong style={{ display: 'block', fontSize: 14 }}>{t('protocol.step4Title')}</strong>
+                  <span style={{ fontSize: 13, opacity: 0.85 }}>
+                    {t('protocol.step4Desc')}
+                  </span>
+                </div>
               </div>
             </div>
-            <div className="step">
-              <span className="step-number">02</span>
-              <div>
-                <strong style={{ display: 'block', fontSize: 14 }}>Include Diagnostic Organs (Flower / Fruit)</strong>
-                <span style={{ fontSize: 13, opacity: 0.85 }}>
-                  Botanical families (e.g. Solanaceae, Fabaceae, Asteraceae) are confirmed through floral morphology and fruit shape.
-                </span>
-              </div>
-            </div>
-            <div className="step">
-              <span className="step-number">03</span>
-              <div>
-                <strong style={{ display: 'block', fontSize: 14 }}>Diffuse Daylight, No Shadows</strong>
-                <span style={{ fontSize: 13, opacity: 0.85 }}>
-                  Take photos in bright, natural, indirect daylight. Avoid strong backlight or deep artificial flash shadows.
-                </span>
-              </div>
-            </div>
-            <div className="step">
-              <span className="step-number">04</span>
-              <div>
-                <strong style={{ display: 'block', fontSize: 14 }}>Contrast Healthy & Symptomatic Tissue</strong>
-                <span style={{ fontSize: 13, opacity: 0.85 }}>
-                  For disease diagnosis, frame the border between healthy green tissue and active lesion margins.
-                </span>
-              </div>
-            </div>
-          </div>
+          )}
 
           <div className="alert-card" style={{ marginTop: 8 }}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
               <ShieldAlert size={18} color="hsl(var(--primary))" style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
-                <strong style={{ fontSize: 13 }}>Krishi Rakshak Botanical Guardrail</strong>
+                <strong style={{ fontSize: 13 }}>{t('protocol.guardrailTitle')}</strong>
                 <p style={{ fontSize: 12, marginTop: 4, lineHeight: 1.5 }}>
-                  Our AI vision system refuses to guess when an image is blurred or ambiguous. A transparent &ldquo;Unable to identify confidently&rdquo; is delivered rather than misleading recommendations.
+                  {t('protocol.guardrailBody')}
                 </p>
               </div>
             </div>
@@ -1206,7 +1217,7 @@ function ResultPage() {
               {analysis.imageQuality?.recommendation && (
                 <div className="info-block" style={{ marginTop: 12, padding: 12, background: 'hsl(var(--muted) / 0.5)', borderRadius: 8 }}>
                   <strong style={{ fontSize: 13, display: 'block', marginBottom: 4 }}>
-                    Camera Recommendation:
+                    {t('result.cameraRecommendation')}:
                   </strong>
                   <span style={{ fontSize: 13 }}>{analysis.imageQuality.recommendation}</span>
                 </div>
@@ -1218,10 +1229,10 @@ function ResultPage() {
                   className="primary-button"
                   data-testid="button-retake-photo"
                 >
-                  <Camera size={16} /> Retake Photo with Checklist
+                  <Camera size={16} /> {t('result.retakeWithChecklist')}
                 </button>
                 <label className="secondary-button" style={{ cursor: 'pointer' }}>
-                  <Plus size={16} /> Add Flower / Close-up
+                  <Plus size={16} /> {t('result.addFlowerCloseup')}
                   <input
                     type="file"
                     accept="image/*"
@@ -1282,10 +1293,10 @@ function ResultPage() {
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <span className="tag" style={{ background: '#E8EFEA', color: '#17352D', border: '1px solid #D8DED8', fontSize: 11, fontWeight: 700 }}>
                 <Sprout size={12} color="#176B4D" style={{ display: 'inline', marginRight: 4 }} />
-                Family: {analysis.plant.family}
+                {t('knowledge.family')}: {analysis.plant.family}
               </span>
               <span className="tag" style={{ background: '#E8EFEA', color: '#17352D', border: '1px solid #D8DED8', fontSize: 11, fontWeight: 700 }}>
-                Genus: {analysis.plant.genus}
+                {t('knowledge.genus')}: {analysis.plant.genus}
               </span>
               {analysis.plant.category && (
                 <span className="tag" style={{ background: '#E8EFEA', color: '#17352D', border: '1px solid #D8DED8', fontSize: 11, fontWeight: 700 }}>
@@ -1299,15 +1310,15 @@ function ResultPage() {
             {analysis.plant.regionalNames && (
               <div style={{ padding: '10px 12px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8, fontSize: 12 }}>
                 <strong style={{ display: 'block', marginBottom: 4, color: '#17352D', fontWeight: 700, fontSize: 13 }}>
-                  Regional Names in India:
+                  {t('result.regionalNamesIndia')}:
                 </strong>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', color: '#40554D' }}>
-                  {analysis.plant.regionalNames.hindi && <span>🇮🇳 Hindi: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.hindi}</strong></span>}
-                  {analysis.plant.regionalNames.kannada && <span>Karnataka: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.kannada}</strong></span>}
-                  {analysis.plant.regionalNames.tamil && <span>Tamil Nadu: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.tamil}</strong></span>}
-                  {analysis.plant.regionalNames.telugu && <span>Andhra/Telangana: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.telugu}</strong></span>}
-                  {analysis.plant.regionalNames.marathi && <span>Maharashtra: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.marathi}</strong></span>}
-                  {analysis.plant.regionalNames.bengali && <span>Bengal: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.bengali}</strong></span>}
+                  {analysis.plant.regionalNames.hindi && <span>🇮🇳 हिन्दी: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.hindi}</strong></span>}
+                  {analysis.plant.regionalNames.kannada && <span>ಕನ್ನಡ: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.kannada}</strong></span>}
+                  {analysis.plant.regionalNames.tamil && <span>தமிழ்: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.tamil}</strong></span>}
+                  {analysis.plant.regionalNames.telugu && <span>తెలుగు: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.telugu}</strong></span>}
+                  {analysis.plant.regionalNames.marathi && <span>मराठी: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.marathi}</strong></span>}
+                  {analysis.plant.regionalNames.bengali && <span>বাংলা: <strong style={{ color: '#17352D' }}>{analysis.plant.regionalNames.bengali}</strong></span>}
                 </div>
               </div>
             )}
@@ -1316,7 +1327,7 @@ function ResultPage() {
             {analysis.confidence?.justification && (
               <div className="info-block" style={{ marginTop: 0, borderBottom: '1px solid #D8DED8' }}>
                 <h3 style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#17352D', fontWeight: 700, fontSize: 16 }}>
-                  <Info size={15} color="#176B4D" /> Morphological Evidence Observed
+                  <Info size={15} color="#176B4D" /> {t('result.morphologicalEvidence')}
                 </h3>
                 <p style={{ fontSize: 13, lineHeight: 1.55, color: '#40554D', margin: '4px 0 0' }}>{analysis.confidence.justification}</p>
                 {analysis.visualEvidence && analysis.visualEvidence.length > 0 && (
@@ -1333,13 +1344,13 @@ function ResultPage() {
             {analysis.candidateComparison && analysis.candidateComparison.length > 0 && (
               <div style={{ borderTop: '1px solid #D8DED8', paddingTop: 10 }}>
                 <strong style={{ fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.5, color: '#50655D' }}>
-                  Species Candidate Comparison
+                  {t('result.candidateComparison')}
                 </strong>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 6 }}>
                   {analysis.candidateComparison.map((cand, i) => (
                     <div key={i} style={{ padding: 8, borderRadius: 6, background: cand.relativeLikelihood === 'primary' ? '#E8EFEA' : '#F7F5ED', border: '1px solid #D8DED8', fontSize: 12 }}>
                       <div style={{ fontWeight: 700, color: '#17352D' }}>
-                        {cand.relativeLikelihood === 'primary' ? 'Primary: ' : 'Alternative: '}{cand.commonName}
+                        {cand.relativeLikelihood === 'primary' ? `${t('result.primary')}: ` : `${t('result.alternative')}: `}{cand.commonName}
                       </div>
                       <div className="scientific-name" style={{ fontStyle: 'italic', fontSize: 11, color: '#31584B' }}>
                         {cand.scientificName}
@@ -1367,7 +1378,7 @@ function ResultPage() {
                   {analysis.disease.conditionName}
                 </h2>
                 <div style={{ fontSize: 13, textTransform: 'capitalize', color: '#40554D', fontWeight: 500 }}>
-                  Classification: {analysis.disease.issueType} Issue · Severity: <strong style={{ color: '#17352D' }}>{analysis.disease.severity}</strong>
+                  {t('result.classification')}: {analysis.disease.issueType} · {t('result.severity')}: <strong style={{ color: '#17352D' }}>{analysis.disease.severity}</strong>
                 </div>
               </div>
 
@@ -1411,7 +1422,7 @@ function ResultPage() {
             {/* Differential Diagnosis / Alternative Explanations */}
             {analysis.disease.alternativeCauses && analysis.disease.alternativeCauses.length > 0 && (
               <div style={{ padding: '8px 12px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8, fontSize: 12 }}>
-                <strong style={{ color: '#17352D', display: 'block', marginBottom: 4 }}>Differential Explanations Considered:</strong>
+                <strong style={{ color: '#17352D', display: 'block', marginBottom: 4 }}>{t('result.differentialCauses')}:</strong>
                 <ul style={{ margin: '4px 0 0 16px', padding: 0, color: '#40554D' }}>
                   {analysis.disease.alternativeCauses.map((alt, i) => (
                     <li key={i} style={{ color: '#40554D' }}>{alt}</li>
@@ -1462,10 +1473,10 @@ function ResultPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
             <div>
               <span className="eyebrow" style={{ color: '#176B4D', fontWeight: 800, fontSize: 11, letterSpacing: '0.08em', display: 'block' }}>
-                {matchedCrop ? 'LOCAL AGRONOMIC PROFILE · KRISHI RAKSHAK DATABASE' : 'GLOBAL AGRONOMIC PROFILE · KRISHI AI ENGINE'}
+                {matchedCrop ? t('result.localAgroProfile') : t('result.globalAgroProfile')}
               </span>
               <h2 className="card-title" style={{ margin: '4px 0', color: '#17352D', fontWeight: 800 }}>
-                Agronomic Guide for {analysis.plant?.commonName || matchedCrop?.name} {matchedCrop ? `(${matchedCrop.regionalNames?.hindi || matchedCrop.local})` : ''}
+                {t('result.agronomicGuideFor')} {analysis.plant ? getLocalizedPlantName(analysis.plant, language) : matchedCrop?.name}
               </h2>
             </div>
             {matchedCrop && (
@@ -1474,7 +1485,7 @@ function ResultPage() {
                 onClick={navigateToCropGuide}
                 data-testid="button-view-full-guide"
               >
-                <BookOpen size={16} /> Open Full Agronomic Guide <ArrowRight size={15} />
+                <BookOpen size={16} /> {t('result.openFullGuide')} <ArrowRight size={15} />
               </button>
             )}
           </div>
@@ -1482,52 +1493,52 @@ function ResultPage() {
           {matchedCrop ? (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginTop: 14 }}>
               <div className="data-row" style={{ padding: '8px 10px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8 }}>
-                <span className="data-label" style={{ color: '#50655D' }}><Leaf size={16} color="#176B4D" /> Soil Type & pH</span>
+                <span className="data-label" style={{ color: '#50655D' }}><Leaf size={16} color="#176B4D" /> {t('result.soilTypePh')}</span>
                 <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{matchedCrop.soil} (pH {matchedCrop.preferredPh || '6.0–7.5'})</strong>
               </div>
               <div className="data-row" style={{ padding: '8px 10px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8 }}>
-                <span className="data-label" style={{ color: '#50655D' }}><Droplets size={16} color="#176B4D" /> Water & Rain</span>
+                <span className="data-label" style={{ color: '#50655D' }}><Droplets size={16} color="#176B4D" /> {t('result.waterRain')}</span>
                 <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{matchedCrop.water} ({matchedCrop.rainfall || '500–800 mm'})</strong>
               </div>
               <div className="data-row" style={{ padding: '8px 10px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8 }}>
-                <span className="data-label" style={{ color: '#50655D' }}><Thermometer size={16} color="#176B4D" /> Temp Range</span>
+                <span className="data-label" style={{ color: '#50655D' }}><Thermometer size={16} color="#176B4D" /> {t('knowledge.tempRange')}</span>
                 <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{matchedCrop.temperature || '20°C–32°C'}</strong>
               </div>
               <div className="data-row" style={{ padding: '8px 10px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8 }}>
-                <span className="data-label" style={{ color: '#50655D' }}><SunMedium size={16} color="#176B4D" /> Sowing Season</span>
-                <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{matchedCrop.season} Crop</strong>
+                <span className="data-label" style={{ color: '#50655D' }}><SunMedium size={16} color="#176B4D" /> {t('result.sowingSeason')}</span>
+                <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{matchedCrop.season}</strong>
               </div>
             </div>
           ) : analysis.cultivationGuide && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginTop: 14 }}>
               <div className="data-row" style={{ padding: '8px 10px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8 }}>
-                <span className="data-label" style={{ color: '#50655D' }}><Leaf size={16} color="#176B4D" /> Soil & pH</span>
+                <span className="data-label" style={{ color: '#50655D' }}><Leaf size={16} color="#176B4D" /> {t('knowledge.soilAndPh')}</span>
                 <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{analysis.cultivationGuide.soilRequirements} {analysis.cultivationGuide.soilPh ? `(pH ${analysis.cultivationGuide.soilPh})` : ''}</strong>
               </div>
               <div className="data-row" style={{ padding: '8px 10px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8 }}>
-                <span className="data-label" style={{ color: '#50655D' }}><Droplets size={16} color="#176B4D" /> Water Needs</span>
+                <span className="data-label" style={{ color: '#50655D' }}><Droplets size={16} color="#176B4D" /> {t('knowledge.waterRequirements')}</span>
                 <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{analysis.cultivationGuide.waterRequirements}</strong>
               </div>
               <div className="data-row" style={{ padding: '8px 10px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8 }}>
-                <span className="data-label" style={{ color: '#50655D' }}><Thermometer size={16} color="#176B4D" /> Climate & Temp</span>
+                <span className="data-label" style={{ color: '#50655D' }}><Thermometer size={16} color="#176B4D" /> {t('knowledge.climateRequirements')}</span>
                 <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{analysis.cultivationGuide.suitableClimate} ({analysis.cultivationGuide.temperatureRange})</strong>
               </div>
               <div className="data-row" style={{ padding: '8px 10px', background: '#F7F5ED', border: '1px solid #D8DED8', borderRadius: 8 }}>
-                <span className="data-label" style={{ color: '#50655D' }}><SunMedium size={16} color="#176B4D" /> Sowing & Cycle</span>
-                <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{analysis.cultivationGuide.sowingInformation} {analysis.cultivationGuide.approximateDuration ? `· Duration: ${analysis.cultivationGuide.approximateDuration}` : ''}</strong>
+                <span className="data-label" style={{ color: '#50655D' }}><SunMedium size={16} color="#176B4D" /> {t('knowledge.sowingSpacing')}</span>
+                <strong className="data-value" style={{ fontSize: 12, color: '#17352D' }}>{analysis.cultivationGuide.sowingInformation} {analysis.cultivationGuide.approximateDuration ? `· ${analysis.cultivationGuide.approximateDuration}` : ''}</strong>
               </div>
             </div>
           )}
 
           {matchedCrop?.farmerTips && matchedCrop.farmerTips.length > 0 && (
             <div style={{ marginTop: 12, padding: '10px 12px', background: '#E8EFEA', border: '1px solid #D8DED8', borderRadius: 8, fontSize: 13, color: '#17352D' }}>
-              <strong style={{ color: '#17352D' }}>💡 Field Pro-Tip:</strong> <span style={{ color: '#40554D' }}>{matchedCrop.farmerTips[0]}</span>
+              <strong style={{ color: '#17352D' }}>💡 {t('result.fieldProTip')}:</strong> <span style={{ color: '#40554D' }}>{matchedCrop.farmerTips[0]}</span>
             </div>
           )}
 
           {!matchedCrop && analysis.cultivationGuide?.harvestingGuidance && (
             <div style={{ marginTop: 12, padding: '10px 12px', background: '#E8EFEA', border: '1px solid #D8DED8', borderRadius: 8, fontSize: 13, color: '#17352D' }}>
-              <strong style={{ color: '#17352D' }}>🌾 Harvesting & Storage:</strong> <span style={{ color: '#40554D' }}>{analysis.cultivationGuide.harvestingGuidance} · {analysis.cultivationGuide.storageGuidance}</span>
+              <strong style={{ color: '#17352D' }}>🌾 {t('knowledge.harvestingStorage')}:</strong> <span style={{ color: '#40554D' }}>{analysis.cultivationGuide.harvestingGuidance} · {analysis.cultivationGuide.storageGuidance}</span>
             </div>
           )}
         </section>
@@ -1538,16 +1549,16 @@ function ResultPage() {
         {/* Second Look / Macro Refinement */}
         <section className="card card-padding" style={{ background: '#FFFFFF', borderColor: '#D8DED8' }}>
           <div className="card-head">
-            <h2 className="section-title" style={{ color: '#17352D', fontWeight: 700 }}>Need Higher Botanical Accuracy?</h2>
+            <h2 className="section-title" style={{ color: '#17352D', fontWeight: 700 }}>{t('result.needHigherAccuracy')}</h2>
             <Layers size={20} color="#176B4D" />
           </div>
           <p style={{ fontSize: 13, lineHeight: 1.55, color: '#40554D' }}>
-            Botanists confirm ambiguous species by inspecting flower organs, petiole nodes, or leaf undersides. Add an additional perspective without losing this diagnosis.
+            {t('result.secondLookDesc')}
           </p>
 
           <div style={{ marginTop: 14 }}>
             <label className="secondary-button button-wide" style={{ cursor: 'pointer', background: '#E8EFEA', color: '#17352D', border: '1px solid #D8DED8' }}>
-              <Camera size={16} /> {secondLookLoading ? 'Analyzing Second Look...' : 'Add Flower / Stem / Underside Photo'}
+              <Camera size={16} /> {secondLookLoading ? t('result.analyzingSecondLook') : t('result.addSecondLookPhoto')}
               <input
                 type="file"
                 accept="image/*"
@@ -1562,11 +1573,11 @@ function ResultPage() {
         {/* User Feedback & Correction Engine */}
         <section className="card card-padding" style={{ background: '#FFFFFF', borderColor: '#D8DED8' }}>
           <div className="card-head">
-            <h2 className="section-title" style={{ color: '#17352D', fontWeight: 700 }}>Was this identification accurate?</h2>
+            <h2 className="section-title" style={{ color: '#17352D', fontWeight: 700 }}>{t('result.wasAccurate')}</h2>
             <HelpCircle size={20} color="#50655D" />
           </div>
           <p style={{ fontSize: 13, lineHeight: 1.55, color: '#40554D' }}>
-            Help build the most reliable botanical model for Indian agriculture. Verify whether our prediction matches your local crop.
+            {t('result.accurateDesc')}
           </p>
 
           {feedbackGiven === null ? (
@@ -1577,7 +1588,7 @@ function ResultPage() {
                 style={{ flex: 1, borderColor: '#A3D9C3', background: '#E2F4EB', color: '#176B4D', fontWeight: 700 }}
                 onClick={() => handleFeedback(true)}
               >
-                <Check size={16} /> Yes, Correct Species
+                <Check size={16} /> {t('result.yesCorrectSpecies')}
               </button>
               <button
                 type="button"
@@ -1585,19 +1596,19 @@ function ResultPage() {
                 style={{ flex: 1, borderColor: '#F2B8B8', background: '#FDE8E8', color: '#A52A2A', fontWeight: 700 }}
                 onClick={() => handleFeedback(false)}
               >
-                <X size={16} /> No, Different Plant
+                <X size={16} /> {t('result.noDifferentPlant')}
               </button>
             </div>
           ) : feedbackGiven === 'correct' ? (
             <div style={{ marginTop: 14, padding: '10px 12px', background: '#E8F5EE', color: '#176B4D', border: '1px solid #B4E2CD', borderRadius: 8, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-              <Check size={18} /> Verified by farmer! Thank you for strengthening the knowledge base.
+              <Check size={18} /> {t('result.verifiedThanks')}
             </div>
           ) : (
             <div style={{ marginTop: 12 }}>
               {showCorrectionInput && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <label htmlFor="user-correction-input" style={{ fontSize: 12, fontWeight: 700, color: '#50655D' }}>
-                    What is the correct local or botanical name?
+                    {t('result.whatCorrectName')}
                   </label>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <input
@@ -1605,7 +1616,7 @@ function ResultPage() {
                       type="text"
                       value={correctionText}
                       onChange={(e) => setCorrectionText(e.target.value)}
-                      placeholder="e.g. Brinjal (Solanum melongena) or Parthenium weed"
+                      placeholder="Solanum melongena"
                       style={{
                         flex: 1,
                         padding: '7px 10px',
@@ -1622,14 +1633,14 @@ function ResultPage() {
                       style={{ padding: '7px 14px', fontSize: 13 }}
                       onClick={submitCorrection}
                     >
-                      Submit
+                      {t('common.submit')}
                     </button>
                   </div>
                 </div>
               )}
               {!showCorrectionInput && (
                 <div style={{ padding: '8px 10px', background: '#E8EFEA', color: '#17352D', border: '1px solid #D8DED8', borderRadius: 6, fontSize: 12 }}>
-                  Correction noted. Thank you!
+                  {t('result.correctionNoted')}
                 </div>
               )}
             </div>
@@ -1670,7 +1681,7 @@ function CropInfoPage() {
 
 function WeatherPage() {
   const online = useOnlineStatus();
-  const { t, language } = useI18n();
+  const { t, language, bcp47: localeTag } = useI18n();
   const {
     location,
     status,
@@ -1697,11 +1708,11 @@ function WeatherPage() {
       <div className="page-header">
         <div>
           <span className="eyebrow">
-            {location?.source === 'gps' ? '📍 Live GPS Forecast' : '📌 Local Forecast'} · {placeName}
+            {location?.source === 'gps' ? `📍 ${t('weather.liveGpsForecast')}` : `📌 ${t('weather.localForecast')}`} · {placeName}
           </span>
           <h1 className="page-title">{t('weather.planTitle') || 'Plan your work around the sky.'}</h1>
           <p className="page-lede">
-            Open-Meteo live weather data for coordinates (Lat {location?.latitude?.toFixed(4) ?? '—'}, Long {location?.longitude?.toFixed(4) ?? '—'}).
+            Open-Meteo ({location?.latitude?.toFixed(4) ?? '—'}, {location?.longitude?.toFixed(4) ?? '—'})
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -1710,10 +1721,10 @@ function WeatherPage() {
             onClick={() => void refreshLocation()}
             disabled={weatherLoading || status === 'detecting'}
             data-testid="button-refresh-gps"
-            title="Re-query device GPS coordinates"
+            title={t('weather.updateGps')}
           >
             <MapPin size={15} className={status === 'detecting' ? 'spin' : ''} />
-            {status === 'detecting' ? 'Acquiring GPS…' : 'Update GPS'}
+            {status === 'detecting' ? t('weather.acquiringGps') : t('weather.updateGps')}
           </button>
           <button
             className="ghost-button header-action"
@@ -1722,7 +1733,7 @@ function WeatherPage() {
             data-testid="button-refresh-weather"
           >
             <RotateCcw size={15} className={weatherLoading ? 'spin' : ''} />
-            {weatherLoading ? 'Updating…' : 'Refresh forecast'}
+            {weatherLoading ? t('weather.updating') : t('weather.refreshForecast')}
           </button>
         </div>
       </div>
@@ -1790,36 +1801,36 @@ function WeatherPage() {
           <div className="weather-update-note" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span>
               {!online
-                ? `Offline — showing cached forecast from ${new Date(weather.fetchedAt).toLocaleString('en-IN')}`
-                : `Live Open-Meteo feed for Lat ${weather.latitude.toFixed(4)}, Lon ${weather.longitude.toFixed(4)} · Updated: ${new Date(weather.fetchedAt).toLocaleTimeString('en-IN')}`}
+                ? `${t('common.offline')} — ${new Date(weather.fetchedAt).toLocaleString(localeTag)}`
+                : `Open-Meteo (${weather.latitude.toFixed(4)}, ${weather.longitude.toFixed(4)}) · ${new Date(weather.fetchedAt).toLocaleTimeString(localeTag)}`}
             </span>
             {location.source === 'gps' && (
               <span className="pill gold" style={{ fontSize: 11 }}>
                 <Check size={11} style={{ display: 'inline', marginRight: 3 }} />
-                Device GPS Active
+                {t('weather.deviceGpsActive')}
               </span>
             )}
           </div>
           <div className="grid-2">
             <section className="card weather-card" style={{ minHeight: 250 }}>
               <div className="eyebrow" style={{ color: 'hsl(188 38% 28%)' }}>
-                Now · {weather.current.condition}
+                {t('weather.currentWeather')} · {getLocalizedWeatherCondition(weather.current.condition, language)}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16 }}>
                 <CloudSun size={36} />
-                <span style={{ fontSize: 16 }}>{weather.current.condition}</span>
+                <span style={{ fontSize: 16 }}>{getLocalizedWeatherCondition(weather.current.condition, language)}</span>
               </div>
               <div className="weather-temp">{Math.round(Number(weather.current.temperature ?? 0))}°C</div>
               <div style={{ fontSize: 13 }}>
-                Feels like {Math.round(Number(weather.current.feelsLike ?? 0))}°C · {weather.current.humidity}% humidity
+                {t('weather.feelsLike')} {Math.round(Number(weather.current.feelsLike ?? 0))}°C · {weather.current.humidity}% {t('weather.humidity')}
               </div>
               <div className="forecast-grid" style={{ marginTop: 18 }}>
                 <div>
-                  <span className="mono" style={{ fontSize: 11 }}>Rain Chance</span>
+                  <span className="mono" style={{ fontSize: 11 }}>{t('weather.rainChance')}</span>
                   <strong style={{ display: 'block', fontSize: 17 }}>{today.rainProbability}%</strong>
                 </div>
                 <div>
-                  <span className="mono" style={{ fontSize: 11 }}>Precipitation</span>
+                  <span className="mono" style={{ fontSize: 11 }}>{t('weather.precipitation')}</span>
                   <strong style={{ display: 'block', fontSize: 17 }}>{Number(today.rainfall ?? 0).toFixed(1)} mm</strong>
                 </div>
                 <div>
@@ -1843,7 +1854,7 @@ function WeatherPage() {
               {weather.sprayAdvisory && (
                 <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: weather.sprayAdvisory.suitable ? 'hsl(142 50% 94%)' : 'hsl(38 90% 94%)', border: `1px solid ${weather.sprayAdvisory.suitable ? 'hsl(142 50% 75%)' : 'hsl(38 90% 75%)'}` }}>
                   <strong style={{ fontSize: 13, color: weather.sprayAdvisory.suitable ? 'hsl(142 60% 25%)' : 'hsl(38 80% 25%)' }}>
-                    {weather.sprayAdvisory.suitable ? '✅ Spray Window Suitable' : '⚠️ Spray Window Caution'}
+                    {weather.sprayAdvisory.suitable ? `✅ ${t('weather.sprayWindowSuitable')}` : `⚠️ ${t('weather.sprayWindowCaution')}`}
                   </strong>
                   <p style={{ fontSize: 12, margin: '4px 0 0', color: weather.sprayAdvisory.suitable ? 'hsl(142 50% 20%)' : 'hsl(38 70% 20%)' }}>
                     {weather.sprayAdvisory.reason}
@@ -1851,8 +1862,8 @@ function WeatherPage() {
                 </div>
               )}
               <div className="info-block" style={{ marginTop: 12 }}>
-                <h3>Field Decision Guidance</h3>
-                <p>Rain probability and rainfall are direct satellite-ground model calculations for your coordinates. Always confirm soil moisture before scheduling irrigation.</p>
+                <h3>{t('weather.fieldDecisionGuidance')}</h3>
+                <p>{t('weather.fieldDecisionBody')}</p>
               </div>
             </section>
             <section className="card card-padding">
@@ -1876,7 +1887,7 @@ function WeatherPage() {
             <section className="card card-padding">
               <div className="card-head">
                 <div>
-                  <span className="eyebrow">{t('weather.forecast') || 'Today + 5 days'}</span>
+                  <span className="eyebrow">{t('weather.forecast5Day')}</span>
                   <h2 className="card-title">{t('weather.forecast') || 'Rain & Temp Forecast'}</h2>
                 </div>
                 <CloudRain size={21} color="hsl(195 48% 43%)" />
@@ -1886,25 +1897,25 @@ function WeatherPage() {
                   <div className="forecast-day" key={day.date}>
                     <strong>
                       {day.date
-                        ? new Date(`${day.date}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short' })
+                        ? new Date(`${day.date}T12:00:00`).toLocaleDateString(localeTag, { weekday: 'short' })
                         : '—'}
                     </strong>
                     <span>{Math.round(Number(day.maxTemperature ?? 0))}°</span>
-                    <small>{day.rainProbability}% rain</small>
-                    <small>{Number(day.minTemperature ?? 0).toFixed(0)}° low</small>
+                    <small>{day.rainProbability}%</small>
+                    <small>{Number(day.minTemperature ?? 0).toFixed(0)}°</small>
                   </div>
                 ))}
               </div>
             </section>
             <section className="alert-card">
-              <strong>{today.rainProbability >= 60 ? 'Rain likely soon' : 'Field planning note'}</strong>
+              <strong>{today.rainProbability >= 60 ? t('weather.rainLikelySoon') : t('weather.fieldPlanningNote')}</strong>
               <p>
                 {today.rainProbability >= 60
-                  ? 'Consider delaying irrigation and keep harvested produce covered.'
-                  : 'Good visibility for planning. Check soil moisture before irrigation.'}
+                  ? t('weather.delayIrrigation')
+                  : t('weather.goodVisibility')}
               </p>
               <Link href="/crop-info" className="ghost-button" style={{ marginTop: 13 }} data-testid="link-weather-guides">
-                Check crop guide <ArrowRight size={15} />
+                {t('weather.checkCropGuide')} <ArrowRight size={15} />
               </Link>
             </section>
           </div>
@@ -1924,16 +1935,9 @@ function MarketplacePage() {
 }
 
 function NewsPage() {
-  const notify = useNotice();
-  const [filter, setFilter] = useState('All');
-  const filters = ['All', 'Weather watch', 'Market', 'Field note', 'Government'];
-  const visible = filter === 'All' ? newsItems : newsItems.filter((item) => item.tag === filter);
   return (
     <Page>
-      <div className="page-header"><div><span className="eyebrow">Useful, not noisy</span><h1 className="page-title">Field news that changes your day.</h1><p className="page-lede">Short updates from weather, markets, field practice and public services.</p></div><button className="secondary-button header-action" onClick={() => setFilter('All')} data-testid="button-refresh-news"><RotateCcw size={16} /> Latest updates</button></div>
-      <div className="alert-card" style={{ marginBottom: 16 }}><strong>Important today · Protect harvested grain</strong><p>Rain may arrive late Wednesday. Keep bags raised off the floor and check the roof before sunset.</p></div>
-      <div className="filter-row">{filters.map((item) => <button key={item} className={`filter-chip ${filter === item ? 'active' : ''}`} onClick={() => setFilter(item)} data-testid={`button-news-filter-${item.toLowerCase().replaceAll(' ', '-')}`}>{item}</button>)}</div>
-      <section className="card card-padding"><div className="news-list">{visible.map((item) => <article className="news-item" key={item.id} data-testid={`article-news-${item.id}`}><div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}><span className="pill gold">{item.tag}</span><span className="eyebrow">{item.time}</span></div><h4 style={{ fontFamily: 'var(--app-font-serif)', fontSize: 21 }}>{item.title}</h4><p style={{ fontSize: 13 }}>{item.body}</p><button className="ghost-button" style={{ marginTop: 10, minHeight: 36, fontSize: 12 }} onClick={() => notify(`Saved: ${item.title}`)} data-testid={`button-save-news-${item.id}`}><Save size={14} /> Save for later</button></article>)}</div>{visible.length === 0 && <div className="empty-state"><Newspaper size={28} /><p>No updates in this section yet.</p></div>}</section>
+      <NewsIntelligenceView />
     </Page>
   );
 }
@@ -2502,6 +2506,29 @@ function RouterContent({
         </Route>
         <Route path="/satellite" component={SatellitePage} />
         <Route path="/tracker" component={TrackerPage} />
+        <Route path="/smart-farming" component={TrackerPage} />
+        <Route path="/farm-architect">
+          <Suspense
+            fallback={
+              <div className="min-h-[60vh] flex items-center justify-center text-sm text-slate-600">
+                Loading AI 3D Farm Architect...
+              </div>
+            }
+          >
+            <FarmArchitectPage />
+          </Suspense>
+        </Route>
+        <Route path="/ecofarm-x">
+          <Suspense
+            fallback={
+              <div className="min-h-[60vh] flex items-center justify-center text-sm text-slate-600">
+                Loading KRISHI ECOFARM X 2D &amp; 3D Engineering Studio...
+              </div>
+            }
+          >
+            <EcoFarmXPage />
+          </Suspense>
+        </Route>
         <Route path="/assistant" component={AssistantPage} />
         <Route path="/schemes" component={SchemesPage} />
         <Route path="/scan" component={ScanPage} />
@@ -2510,6 +2537,9 @@ function RouterContent({
         <Route path="/crops" component={CropInfoPage} />
         <Route path="/crop-guide" component={CropInfoPage} />
         <Route path="/weather" component={WeatherPage} />
+        <Route path="/marketplace/price-predictor">
+          <PricePredictorView standalonePage />
+        </Route>
         <Route path="/marketplace" component={MarketplacePage} />
         <Route path="/news" component={NewsPage} />
         <Route path="/voice" component={VoicePage} />
@@ -2683,49 +2713,51 @@ function App() {
   return (
     <QueryClientlessProviders>
       <I18nProvider language={value.language} setLanguage={value.setLanguage}>
-        <NoticeContext.Provider value={setNotice}>
-          <LocationProvider>
-            <WouterRouter base={routerBase}>
-              <RoutedErrorBoundary>
-                {initWarning && (
-                  <div className="bg-emerald-900/90 text-emerald-200 px-4 py-2 text-xs font-semibold text-center border-b border-emerald-700/60 flex items-center justify-center gap-2">
-                    <span>🌱 {initWarning}</span>
-                    <button onClick={() => setInitWarning(null)} className="ml-2 underline hover:text-white">&times;</button>
-                  </div>
-                )}
-                <RouterContent
-                  language={value.language}
-                  setLanguage={value.setLanguage}
-                  userName={userName}
-                  authType={authType}
-                  onUpdateName={handleUpdateName}
-                  onUpdateAuth={handleUpdateAuth}
-                  onResetOnboarding={handleResetOnboarding}
-                  onLogout={handleLogout}
-                />
-              </RoutedErrorBoundary>
-            </WouterRouter>
-          </LocationProvider>
+        <FirebaseAuthProvider>
+          <NoticeContext.Provider value={setNotice}>
+            <LocationProvider>
+              <WouterRouter base={routerBase}>
+                <RoutedErrorBoundary>
+                  {initWarning && (
+                    <div className="bg-emerald-900/90 text-emerald-200 px-4 py-2 text-xs font-semibold text-center border-b border-emerald-700/60 flex items-center justify-center gap-2">
+                      <span>🌱 {initWarning}</span>
+                      <button onClick={() => setInitWarning(null)} className="ml-2 underline hover:text-white">&times;</button>
+                    </div>
+                  )}
+                  <RouterContent
+                    language={value.language}
+                    setLanguage={value.setLanguage}
+                    userName={userName}
+                    authType={authType}
+                    onUpdateName={handleUpdateName}
+                    onUpdateAuth={handleUpdateAuth}
+                    onResetOnboarding={handleResetOnboarding}
+                    onLogout={handleLogout}
+                  />
+                </RoutedErrorBoundary>
+              </WouterRouter>
+            </LocationProvider>
 
-          {/* Optional First-Time Onboarding Tour Overlay (Non-blocking: Farmer can skip anytime) */}
-          {showOnboardingTour && (
-            <OnboardingFlow onComplete={handleOnboardingComplete} />
-          )}
-
-          <AnimatePresence>
-            {notice && (
-              <motion.div
-                className="toast-note"
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-                data-testid="status-notice"
-              >
-                {notice}
-              </motion.div>
+            {/* Optional First-Time Onboarding Tour Overlay (Non-blocking: Farmer can skip anytime) */}
+            {showOnboardingTour && (
+              <OnboardingFlow onComplete={handleOnboardingComplete} />
             )}
-          </AnimatePresence>
-        </NoticeContext.Provider>
+
+            <AnimatePresence>
+              {notice && (
+                <motion.div
+                  className="toast-note"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  data-testid="status-notice"
+                >
+                  {notice}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </NoticeContext.Provider>
+        </FirebaseAuthProvider>
       </I18nProvider>
     </QueryClientlessProviders>
   );

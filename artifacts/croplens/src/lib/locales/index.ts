@@ -57,22 +57,30 @@ export function getDictionary(lang: AppLanguage): TranslationDictionary {
 
 const missingTranslationsLogged = new Set<string>();
 
+export function getMissingTranslationKeys(): string[] {
+  return Array.from(missingTranslationsLogged);
+}
+
+export function clearMissingTranslationKeys(): void {
+  missingTranslationsLogged.clear();
+}
+
 export function translateKey(lang: AppLanguage, key: string, fallback?: string): string {
   const dict = LOCALES[lang] || LOCALES.en;
-  if (dict && dict[key]) {
+  if (dict && typeof dict[key] === 'string' && dict[key].trim().length > 0) {
     return dict[key];
   }
 
-  // Developer mode missing translation reporting
-  if (import.meta.env?.DEV && lang !== 'en') {
-    const reportKey = `${lang}:${key}`;
-    if (!missingTranslationsLogged.has(reportKey)) {
-      missingTranslationsLogged.add(reportKey);
+  // Record missing key cleanly (log in dev mode rather than silently dropping)
+  const reportKey = `${lang}:${key}`;
+  if (!missingTranslationsLogged.has(reportKey)) {
+    missingTranslationsLogged.add(reportKey);
+    if (import.meta.env?.DEV && lang !== 'en') {
       console.warn(`[Krishi i18n] Missing translation: "${key}" for language "${lang}". Falling back to English.`);
     }
   }
 
-  if (LOCALES.en && LOCALES.en[key]) {
+  if (LOCALES.en && typeof LOCALES.en[key] === 'string' && LOCALES.en[key].trim().length > 0) {
     return LOCALES.en[key];
   }
   return fallback || key;

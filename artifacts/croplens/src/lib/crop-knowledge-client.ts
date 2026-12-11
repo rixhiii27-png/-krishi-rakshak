@@ -7,6 +7,13 @@
  */
 
 import PRIMARY_CROPS_RAW from './botanical-data/primary-crops-detailed.json';
+import type { AppLanguage } from './locales/types';
+import {
+  LANG_FULL_NAME_MAP,
+  getLocalizedCropName,
+  isPlaceholderLocalName,
+  sanitizeNativeLocalName,
+} from './dynamic-translator';
 
 export interface SearchMatchSummary {
   id: string;
@@ -280,10 +287,10 @@ function indexCatalog(items: CatalogItem[]): void {
       }
     }
 
-    // 5. Local Indic Names (22 Indian languages)
+    // 5. Local Indic Names (22 Indian languages) — skip auto-generated placeholders
     if (item.ln) {
       for (const [lang, locName] of Object.entries(item.ln)) {
-        if (!locName) continue;
+        if (!locName || isPlaceholderLocalName(locName, item.c)) continue;
         const locNorm = normalizeText(locName);
         if (locNorm) {
           newIndex.push({ term: locName, cleanTerm: locNorm, index: idx, weight: 850, field: 'regional', lang });
@@ -442,9 +449,19 @@ function catalogItemToSummary(
   requestedLang?: string
 ): SearchMatchSummary {
   let localNameInRequestedLanguage: string | undefined;
-  if (requestedLang && item.ln) {
-    const lk = requestedLang.toLowerCase();
-    localNameInRequestedLanguage = item.ln[lk] || item.ln[requestedLang];
+  if (requestedLang && requestedLang !== 'en') {
+    const lk = requestedLang.toLowerCase() as AppLanguage;
+    const fullKey = LANG_FULL_NAME_MAP[lk];
+    if (item.ln) {
+      const rawCandidate = item.ln[lk] || item.ln[requestedLang] || (fullKey ? item.ln[fullKey] : undefined);
+      localNameInRequestedLanguage = sanitizeNativeLocalName(rawCandidate, lk, item.c);
+    }
+    if (!localNameInRequestedLanguage) {
+      const dictMapped = getLocalizedCropName(item.c, lk);
+      if (dictMapped && dictMapped.toLowerCase() !== item.c.toLowerCase()) {
+        localNameInRequestedLanguage = dictMapped;
+      }
+    }
   }
 
   const isAgro = Boolean(item.ac || item.ag);

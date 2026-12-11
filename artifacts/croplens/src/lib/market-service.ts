@@ -5,6 +5,7 @@ import type {
   FarmerListing,
   BuyerInquiry,
   MarketIntelligenceInsight,
+  PriceHistoryResponse,
 } from './market-types';
 import {
   INDIAN_AGRICULTURAL_MARKETS,
@@ -78,7 +79,7 @@ export const marketService = {
     crop: string;
     radiusKm?: number;
     search?: string;
-  }): Promise<{ prices: PriceRecord[]; isLive: boolean; source: string }> {
+  }): Promise<{ prices: PriceRecord[]; isLive: boolean; source: string; dataStatusLabel: string }> {
     const cleanCrop = crop === 'All crops' ? 'Tomato' : crop;
 
     // Try server API route
@@ -104,20 +105,26 @@ export const marketService = {
           prices: PriceRecord[];
           isLive: boolean;
           source: string;
+          dataStatusLabel?: string;
         };
         if (Array.isArray(data?.prices) && data.prices.length > 0) {
           return {
             prices: data.prices,
             isLive: Boolean(data.isLive),
-            source: data.source || 'Agmarknet • Verified Mandi Network',
+            source: data.source || 'AGMARKNET Historical Reference Benchmark (DMI)',
+            dataStatusLabel:
+              data.dataStatusLabel ||
+              (data.isLive
+                ? 'Live AGMARKNET Open Government Data Feed'
+                : 'Historical Reference Benchmark (Live AGMARKNET feed unavailable)'),
           };
         }
       }
     } catch (err) {
-      console.warn('Server market prices route unavailable, using verified local registry:', err);
+      console.warn('Server market prices route unavailable, using reference benchmark registry:', err);
     }
 
-    // Client-side fallback computation
+    // Client-side fallback computation (explicitly labelled as historical reference)
     let targetMarkets = INDIAN_AGRICULTURAL_MARKETS;
     if (latitude !== undefined && longitude !== undefined) {
       targetMarkets = targetMarkets
@@ -135,12 +142,81 @@ export const marketService = {
       );
     }
 
-    const priceRecords = generateVerifiedPriceRecords(cleanCrop, targetMarkets);
+    const priceRecords = generateVerifiedPriceRecords(cleanCrop, targetMarkets).map((r) => ({
+      ...r,
+      sourceType: 'historical_reference' as const,
+      source: 'AGMARKNET Historical Reference Benchmark (Offline fallback)',
+    }));
 
     return {
       prices: priceRecords,
       isLive: false,
-      source: 'Agmarknet • Directorate of Marketing & Inspection (DMI)',
+      source: 'AGMARKNET Historical Reference Benchmark (DMI)',
+      dataStatusLabel: 'Historical Reference Benchmark (Live AGMARKNET feed unavailable)',
+    };
+  },
+
+  /**
+   * Retrieve historical price trend series for crop & market chart
+   */
+  async getPriceHistory({
+    crop,
+    marketId,
+    days = 14,
+  }: {
+    crop: string;
+    marketId?: string;
+    days?: 7 | 14 | 30;
+  }): Promise<PriceHistoryResponse> {
+    const cleanCrop = crop === 'All crops' ? 'Tomato' : crop;
+    try {
+      const params = new URLSearchParams({
+        crop: cleanCrop,
+        days: String(days),
+      });
+      if (marketId) params.set('marketId', marketId);
+      const res = await fetch(`/api/market/history?${params.toString()}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (res.ok) {
+        return (await res.json()) as PriceHistoryResponse;
+      }
+    } catch {
+      // Fallback below
+    }
+
+    const benchmark = getCropBenchmark(cleanCrop);
+    const market =
+      INDIAN_AGRICULTURAL_MARKETS.find((m) => m.marketId === marketId) ||
+      INDIAN_AGRICULTURAL_MARKETS[0];
+    const seed = (market.marketName + cleanCrop).split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+    const today = new Date();
+    const series = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const wave = Math.sin((seed + i * 1.3) * 0.45) * 0.06;
+      const modalPrice = Math.round((benchmark.modal * (1 + wave)) / 10) * 10;
+      series.push({
+        date: d.toISOString().slice(0, 10),
+        label: new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short' }).format(d),
+        minPrice: Math.round((modalPrice * 0.84) / 10) * 10,
+        modalPrice,
+        maxPrice: Math.round((modalPrice * 1.16) / 10) * 10,
+      });
+    }
+
+    return {
+      crop: cleanCrop,
+      marketId: market.marketId,
+      marketName: market.marketName,
+      district: market.district,
+      state: market.state,
+      unit: benchmark.unit,
+      days,
+      isLive: false,
+      dataLabel: 'Historical Reference Trend (Not Live Mandi Tick Data)',
+      series,
     };
   },
 

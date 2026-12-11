@@ -37,8 +37,22 @@ function toError(value: unknown): Error {
   }
 }
 
+import { translateKey, isValidAppLanguage, type AppLanguage } from '@/lib/i18n';
+
+function getSafeActiveLanguage(): AppLanguage {
+  try {
+    const raw = localStorage.getItem('croplens-language')?.replace(/^"|"$/g, '');
+    if (isValidAppLanguage(raw)) return raw;
+  } catch {
+    // ignore
+  }
+  return 'en';
+}
+
 export function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
   const isDev = Boolean(import.meta.env?.DEV);
+  const lang = getSafeActiveLanguage();
+  const tr = (key: string) => translateKey(lang, key);
 
   const handleReload = () => {
     try {
@@ -66,18 +80,15 @@ export function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
 
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-500/30 mb-3">
           <AlertTriangle className="w-3.5 h-3.5" />
-          <span>Application Notice / सूचना</span>
+          <span>{tr('brand.name')}</span>
         </div>
 
-        <h1 className="text-2xl font-black text-white tracking-tight mb-1">
-          Something went wrong
+        <h1 className="text-2xl font-black text-white tracking-tight mb-2">
+          {tr('common.errorTitle')}
         </h1>
-        <p className="text-emerald-300 text-sm font-medium mb-2">
-          कुछ अप्रत्याशित समस्या आई है
-        </p>
 
         <p className="text-emerald-100/80 text-sm leading-relaxed mb-6">
-          KRISHI RAKSHAK encountered a temporary rendering issue. Your saved farm data and offline records remain completely safe. Please retry or reload.
+          {tr('common.errorDesc')}
         </p>
 
         {/* Technical Error Information (Development Only) */}
@@ -101,7 +112,7 @@ export function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
             className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-sm shadow-md hover:from-emerald-400 hover:to-teal-300 active:scale-95 transition-all flex items-center justify-center gap-2"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>Retry / पुनः प्रयास</span>
+            <span>{tr('common.retry')}</span>
           </button>
 
           <button
@@ -110,7 +121,7 @@ export function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
             className="flex-1 py-3 px-4 rounded-xl bg-emerald-900/80 border border-emerald-700/80 text-emerald-200 font-bold text-sm hover:bg-emerald-800 active:scale-95 transition-all flex items-center justify-center gap-2"
           >
             <RefreshCw className="w-4 h-4" />
-            <span>Reload Page</span>
+            <span>{tr('common.refresh')}</span>
           </button>
         </div>
 
@@ -121,7 +132,7 @@ export function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
             className="text-xs text-emerald-400 hover:text-emerald-200 underline font-semibold flex items-center justify-center gap-1 mx-auto py-1"
           >
             <Home className="w-3.5 h-3.5" />
-            <span>Return to Homepage (गृह पृष्ठ)</span>
+            <span>{tr('common.backHome')}</span>
           </button>
         </div>
       </div>

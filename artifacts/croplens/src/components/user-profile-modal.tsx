@@ -11,6 +11,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { useI18n } from '@/components/i18n-context';
+import { useFirebaseAuth } from '@/components/firebase-auth-context';
 import { languageOptions, type AppLanguage } from '@/lib/i18n';
 import { KrishiLogo } from '@/components/krishi-logo';
 
@@ -35,9 +36,10 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
   onResetOnboarding,
   onLogout,
 }) => {
-  const { language, setLanguage } = useI18n();
+  const { language, setLanguage, t } = useI18n();
+  const { user, signingIn, authError, signInWithGoogle, signOutFirebase } = useFirebaseAuth();
   const [editing, setEditing] = useState(false);
-  const [nameInput, setNameInput] = useState(userName);
+  const [nameInput, setNameInput] = useState(user?.displayName || userName);
   const [showPhoneLogin, setShowPhoneLogin] = useState(false);
   const [phoneInput, setPhoneInput] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
@@ -84,13 +86,14 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
             <div className="flex items-center gap-2">
               <KrishiLogo size="sm" showText={false} variant="icon-only" />
               <div>
-                <h3 className="font-bold text-white text-base">Farmer Profile</h3>
-                <p className="text-xs text-emerald-400">KRISHI RAKSHAK ID</p>
+                <h3 className="font-bold text-white text-base">{t('profile.title')}</h3>
+                <p className="text-xs text-emerald-400">{t('brand.name')}</p>
               </div>
             </div>
             <button
               onClick={onClose}
               className="p-2 rounded-xl bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
+              aria-label={t('common.close')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -116,7 +119,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                       type="submit"
                       className="px-3 py-1.5 bg-emerald-500 text-slate-950 font-bold rounded-xl text-xs"
                     >
-                      Save
+                      {t('common.save')}
                     </button>
                   </form>
                 ) : (
@@ -125,7 +128,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                     <button
                       onClick={() => setEditing(true)}
                       className="p-1 text-slate-400 hover:text-emerald-400"
-                      title="Edit Name"
+                      title={t('profile.editName')}
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -133,63 +136,93 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 )}
                 <div className="flex items-center gap-1.5 text-xs text-emerald-300 mt-1">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span className="capitalize">
-                    {authType === 'guest' ? 'Free Guest Access (No Sign-In Required)' : `${authType} Linked`}
+                  <span>
+                    {user ? t('profile.googleSignedIn') : authType === 'guest' ? t('profile.guestMode') : authType}
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Optional Account Linking for Personal Records */}
+          {/* Firebase Google Account Sync for Marketplace & Cloud Persistence */}
           <div className="mb-5 p-4 rounded-2xl bg-slate-800/60 border border-slate-700/60">
             <div className="text-xs font-semibold text-slate-300 mb-2">
-              Public Guest Profile & Local Storage
+              {t('profile.accountMode')}
             </div>
-            {authType === 'guest' ? (
+            {user ? (
               <div className="space-y-2">
-                <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
-                  KRISHI RAKSHAK is 100% free and open to everyone without login or verification. All tools (Crop Lens, Disease AI, Mandi Prices, Weather, Satellite) work directly. Optionally save your mobile number to link offline logs:
-                </p>
-                {showPhoneLogin ? (
-                  <form onSubmit={handleOptionalPhoneSignIn} className="flex gap-2 pt-2">
-                    <input
-                      type="tel"
-                      value={phoneInput}
-                      onChange={(e) => setPhoneInput(e.target.value)}
-                      placeholder="10-digit mobile number"
-                      className="bg-slate-900 border border-emerald-500 rounded-xl px-3 py-2 text-xs text-white focus:outline-none flex-1"
-                    />
-                    <button
-                      type="submit"
-                      disabled={isVerifying}
-                      className="px-3 py-2 bg-emerald-500 text-slate-950 font-bold rounded-xl text-xs"
-                    >
-                      Verify
-                    </button>
-                  </form>
-                ) : (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-emerald-300 truncate">
+                      {user.displayName || userName}
+                    </p>
+                    <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
+                    <p className="text-[10px] text-emerald-400 mt-0.5">{t('profile.savedInCloud')}</p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setShowPhoneLogin(true)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition-colors flex items-center justify-center gap-2"
+                    onClick={async () => {
+                      await signOutFirebase();
+                      handleSignOutToGuest();
+                    }}
+                    className="text-xs text-slate-300 hover:text-red-400 flex items-center gap-1 shrink-0"
                   >
-                    <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Link Mobile Number (Optional)</span>
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{t('profile.signOut')}</span>
                   </button>
-                )}
+                </div>
               </div>
             ) : (
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-emerald-300">Account connected ({authType})</span>
+              <div className="space-y-2">
+                <p className="text-[11px] text-slate-400 leading-relaxed mb-3">
+                  {t('mkt.signInPrompt')}
+                </p>
+                {authError && (
+                  <p className="text-[11px] text-amber-300 mb-2">{authError}</p>
+                )}
                 <button
                   type="button"
-                  onClick={handleSignOutToGuest}
-                  className="text-xs text-slate-400 hover:text-red-400 flex items-center gap-1"
+                  disabled={signingIn}
+                  onClick={async () => {
+                    const signedIn = await signInWithGoogle();
+                    if (signedIn) {
+                      onUpdateAuth?.('google', signedIn.displayName || userName);
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs transition-colors flex items-center justify-center gap-2 mb-2"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Switch to Guest</span>
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <span>{signingIn ? t('common.loading') : t('profile.signInGoogle')}</span>
                 </button>
+                {authType === 'guest' ? (
+                  showPhoneLogin ? (
+                    <form onSubmit={handleOptionalPhoneSignIn} className="flex gap-2 pt-1">
+                      <input
+                        type="tel"
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(e.target.value)}
+                        placeholder="10-digit mobile"
+                        className="bg-slate-900 border border-emerald-500 rounded-xl px-3 py-2 text-xs text-white focus:outline-none flex-1"
+                      />
+                      <button
+                        type="submit"
+                        disabled={isVerifying}
+                        className="px-3 py-2 bg-emerald-500 text-slate-950 font-bold rounded-xl text-xs"
+                      >
+                        {t('common.confirm')}
+                      </button>
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setShowPhoneLogin(true)}
+                      className="w-full py-2 px-4 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{t('profile.guestMode')}</span>
+                    </button>
+                  )
+                ) : null}
               </div>
             )}
           </div>
@@ -198,7 +231,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
           <div className="mb-5">
             <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
               <Languages className="w-4 h-4 text-emerald-400" />
-              <span>App Language / भाषा</span>
+              <span>{t('profile.languagePref')}</span>
             </label>
             <div className="grid grid-cols-2 gap-2 max-h-36 overflow-y-auto pr-1 custom-scrollbar">
               {languageOptions.map((lang) => (
@@ -220,11 +253,25 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
           {/* Actions */}
           <div className="pt-3 border-t border-slate-800 space-y-2">
+            {onResetOnboarding && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onResetOnboarding();
+                }}
+                className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{t('profile.restartTour')}</span>
+              </button>
+            )}
+
             <button
               onClick={onClose}
               className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-2"
             >
-              <span>Continue Using Krishi Rakshak</span>
+              <span>{t('common.close')}</span>
             </button>
 
             {onLogout && (
@@ -237,7 +284,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 className="w-full py-2.5 rounded-xl bg-red-950/40 hover:bg-red-900/60 border border-red-800/60 text-red-300 font-semibold text-xs transition-colors flex items-center justify-center gap-2"
               >
                 <LogOut className="w-3.5 h-3.5 text-red-400" />
-                <span>Log Out of Account</span>
+                <span>{t('profile.signOut')}</span>
               </button>
             )}
           </div>
