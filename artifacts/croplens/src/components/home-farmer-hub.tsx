@@ -338,6 +338,34 @@ export const HomeFarmerHub: React.FC<HomeFarmerHubProps> = ({ userName, onOpenVo
             </div>
           </Link>
 
+          {/* Card: Interactive 3D Smart Eco-Farm Simulator */}
+          <Link
+            href="/smart-eco-farm"
+            className="group p-4 sm:p-5 rounded-3xl bg-[#F5F3E7] dark:bg-slate-900/90 border-2 border-[#2D6A4F]/40 hover:border-[#1B4332] shadow-sm hover:shadow-md transition-all flex flex-col justify-between min-h-[132px] text-left active:scale-[0.98] col-span-2 md:col-span-4 lg:col-span-4"
+            data-testid="action-smart-eco-farm"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-[#1B4332] text-white flex items-center justify-center group-hover:scale-105 transition-transform shrink-0 shadow-md">
+                  <Sun className="w-6 h-6 stroke-[2.2]" />
+                </div>
+                <div>
+                  <div className="font-black text-base sm:text-lg text-[#1B4332] dark:text-white leading-tight">
+                    3D Smart Eco-Farm Simulator
+                  </div>
+                  <div className="text-xs text-[#2D6A4F] dark:text-slate-300 font-medium mt-0.5">
+                    Explore a live 3D solar-powered farm with working water irrigation, fish ponds, greenhouse, 4 crop growth stages &amp; 9-step Demo Mode.
+                  </div>
+                </div>
+              </div>
+
+              <div className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#1B4332] text-white text-xs font-bold shrink-0 shadow-sm whitespace-nowrap">
+                <span>Launch 3D Farm</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </div>
+            </div>
+          </Link>
+
           {/* Card: Satellite Intelligence (Copernicus Sentinel-2) */}
           <Link
             href="/satellite"

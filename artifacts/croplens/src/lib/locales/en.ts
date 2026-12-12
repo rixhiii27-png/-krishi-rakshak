@@ -8,6 +8,7 @@ export const en: TranslationDictionary = {
   'nav.expert': "Ask an Expert",
   'nav.tracker': "Tracker",
   'nav.farmArchitect': "3D Farm Architect",
+  'nav.smartEcoFarm': "3D Eco-Farm Sim",
   'nav.ecofarmX': "EcoFarm X CAD",
   'nav.assistant': "Krishi AI",
   'nav.scan': "Scan",

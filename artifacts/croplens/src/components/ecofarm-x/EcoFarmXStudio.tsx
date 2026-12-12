@@ -17,11 +17,12 @@ import {
 import { EcoFarmXDrawings2D } from './EcoFarmXDrawings2D';
 import { EcoFarmXTechReport } from './EcoFarmXTechReport';
 import { generateTechReportMarkdown } from './ecofarm-spec';
+import { SmartEcoFarmSimulator } from '../smart-eco-farm/SmartEcoFarmSimulator';
 
-type StudioTab = '3d_model' | '2d_drawings' | 'tech_report' | 'exports';
+type StudioTab = 'eco_simulator' | '3d_model' | '2d_drawings' | 'tech_report' | 'exports';
 
 export function EcoFarmXStudio() {
-  const [activeTab, setActiveTab] = useState<StudioTab>('3d_model');
+  const [activeTab, setActiveTab] = useState<StudioTab>('eco_simulator');
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const viewportRef = useRef<EcoFarmViewportHandle | null>(null);
 
@@ -70,7 +71,8 @@ export function EcoFarmXStudio() {
         <nav className="flex flex-wrap items-center gap-1.5" aria-label="EcoFarm X workspace tabs">
           {(
             [
-              { id: '3d_model', label: '3D Model & 10-Scene Demo', icon: Box },
+              { id: 'eco_simulator', label: '3D Smart Eco-Farm Sim', icon: Layers },
+              { id: '3d_model', label: 'EcoRail CAD & 10-Scene', icon: Box },
               { id: '2d_drawings', label: '2D CAD Drawings (A–G)', icon: PenTool },
               { id: 'tech_report', label: 'Technical Report & BOM', icon: FileText },
               { id: 'exports', label: 'Export Center', icon: Download },
@@ -104,7 +106,14 @@ export function EcoFarmXStudio() {
         </div>
       )}
 
-      {/* Keep 3D Viewport mounted (hidden via CSS when on other tabs) so Exports tab can export the live Three.js mesh instantly without reloading WebGL */}
+      {/* Tab 0: Realistic Interactive 3D Smart Eco-Farm Simulator */}
+      {activeTab === 'eco_simulator' && (
+        <div className="rounded-xl overflow-hidden border border-[#95D5B2]/70">
+          <SmartEcoFarmSimulator />
+        </div>
+      )}
+
+      {/* Keep EcoRail 3D Viewport mounted (hidden via CSS when on other tabs) so Exports tab can export the live Three.js mesh instantly without reloading WebGL */}
       <div className={activeTab === '3d_model' ? 'block space-y-4' : 'hidden'}>
         <EcoFarmXViewport3D ref={viewportRef} onExportStatus={setExportStatus} />
 

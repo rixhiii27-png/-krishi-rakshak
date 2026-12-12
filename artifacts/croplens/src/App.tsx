@@ -100,6 +100,7 @@ import { ExpertPage } from '@/pages/expert-page';
 import { SatellitePage } from '@/pages/satellite-page';
 const EcoFarmXPage = lazy(() => import('@/pages/ecofarm-x-page'));
 const FarmArchitectPage = lazy(() => import('@/pages/farm-architect-page'));
+const SmartEcoFarmPage = lazy(() => import('@/pages/smart-eco-farm-page'));
 import { CropKnowledgeEngine } from '@/components/crop-knowledge-engine';
 import { getLocalizedPlantName, getLocalizedCategory, getLocalizedWeatherCondition } from '@/lib/dynamic-translator';
 
@@ -152,6 +153,7 @@ const navItems = [
   { href: '/expert', key: 'nav.expert', icon: UserCheck },
   { href: '/crop-info', key: 'nav.cropGuides', icon: BookOpen },
   { href: '/tracker', key: 'nav.tracker', icon: Sprout },
+  { href: '/smart-eco-farm', key: 'nav.smartEcoFarm', icon: SunMedium },
   { href: '/farm-architect', key: 'nav.farmArchitect', icon: Layers },
   { href: '/ecofarm-x', key: 'nav.ecofarmX', icon: Box },
   { href: '/assistant', key: 'nav.assistant', icon: Sparkles },
@@ -2507,6 +2509,17 @@ function RouterContent({
         <Route path="/satellite" component={SatellitePage} />
         <Route path="/tracker" component={TrackerPage} />
         <Route path="/smart-farming" component={TrackerPage} />
+        <Route path="/smart-eco-farm">
+          <Suspense
+            fallback={
+              <div className="min-h-[60vh] flex items-center justify-center text-sm text-slate-600">
+                Loading Interactive 3D Smart Eco-Farm Simulator...
+              </div>
+            }
+          >
+            <SmartEcoFarmPage />
+          </Suspense>
+        </Route>
         <Route path="/farm-architect">
           <Suspense
             fallback={
