@@ -14,100 +14,80 @@ import {
   SmartEcoFarmSceneHandles,
   updateSmartEcoFarmScene,
 } from './scene-builder';
-import { CAMERA_MODES, INSPECTABLE_ZONES } from './farm-data';
-import { SimulatorControlsState, TimeOfDayPreset } from './types';
+import {
+  getResponsiveOverviewCamera,
+  mapSceneZoneToSection,
+} from './farm-data';
+import { MainSectionId, SimulatorControlsState } from './types';
 
 export interface SmartEcoFarmViewportHandle {
   flyTo: (position: [number, number, number], target: [number, number, number]) => void;
+  goHome: () => void;
   resetView: () => void;
-  captureSnapshot: () => string | null;
+  zoomIn: () => void;
+  zoomOut: () => void;
 }
 
 interface SmartEcoFarmViewport3DProps {
   controls: SimulatorControlsState;
   batteryChargePct: number;
   reservoirLevelPct: number;
-  selectedZoneId: string | null;
-  onSelectZone: (zoneId: string) => void;
+  highlightZoneId: string | null;
+  interactionLocked: boolean;
+  onSelectSection: (sectionId: MainSectionId) => void;
 }
 
-function detectSoftwareWebGL(): { supported: boolean; isSoftwareGl: boolean } {
+const MIN_CAMERA_DISTANCE = 16;
+const MAX_CAMERA_DISTANCE = 76;
+
+function detectWebGLProfile(): { supported: boolean; isSoftwareGl: boolean; isMobile: boolean } {
+  const isMobile =
+    typeof window !== 'undefined' &&
+    (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768);
   try {
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-    if (!gl) return { supported: false, isSoftwareGl: true };
+    if (!gl) return { supported: false, isSoftwareGl: true, isMobile };
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const param = dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
     const gpu = String(gl.getParameter(param) || '');
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    const isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render|Mesa OffScreen/i.test(gpu);
-    return { supported: true, isSoftwareGl };
+    const isSoftwareGl =
+      /SwiftShader|llvmpipe|softpipe|Software|Basic Render|Mesa OffScreen/i.test(gpu);
+    return { supported: true, isSoftwareGl, isMobile };
   } catch {
-    return { supported: false, isSoftwareGl: true };
+    return { supported: false, isSoftwareGl: true, isMobile };
   }
 }
-
-const SUN_LIGHTING: Record<
-  TimeOfDayPreset,
-  {
-    pos: [number, number, number];
-    sunColor: number;
-    sunIntensity: number;
-    skyColor: number;
-    hemiSky: number;
-    hemiIntensity: number;
-  }
-> = {
-  morning: {
-    pos: [46, 26, 22],
-    sunColor: 0xffe9c7,
-    sunIntensity: 1.75,
-    skyColor: 0xd9edf7,
-    hemiSky: 0xdfeffc,
-    hemiIntensity: 0.72,
-  },
-  noon: {
-    pos: [32, 46, 28],
-    sunColor: 0xfff8ea,
-    sunIntensity: 2.05,
-    skyColor: 0xcde4f2,
-    hemiSky: 0xe6f3fc,
-    hemiIntensity: 0.82,
-  },
-  golden: {
-    pos: [-42, 18, 24],
-    sunColor: 0xffc785,
-    sunIntensity: 1.85,
-    skyColor: 0xe8d9c5,
-    hemiSky: 0xf7dfc4,
-    hemiIntensity: 0.68,
-  },
-};
 
 export const SmartEcoFarmViewport3D = forwardRef<
   SmartEcoFarmViewportHandle,
   SmartEcoFarmViewport3DProps
 >(function SmartEcoFarmViewport3D(
-  { controls, batteryChargePct, reservoirLevelPct, selectedZoneId, onSelectZone },
+  {
+    controls,
+    batteryChargePct,
+    reservoirLevelPct,
+    highlightZoneId,
+    interactionLocked,
+    onSelectSection,
+  },
   ref
 ) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
   const [contextLost, setContextLost] = useState(false);
 
-  // Live mutable refs so React state updates never recreate the WebGL canvas
+  // Live mutable refs so state changes never tear down or duplicate WebGL loops
   const controlsStateRef = useRef<SimulatorControlsState>(controls);
   const batteryRef = useRef<number>(batteryChargePct);
   const reservoirRef = useRef<number>(reservoirLevelPct);
-  const selectedZoneRef = useRef<string | null>(selectedZoneId);
-  const onSelectZoneRef = useRef(onSelectZone);
+  const highlightRef = useRef<string | null>(highlightZoneId);
+  const lockedRef = useRef<boolean>(interactionLocked);
+  const onSelectSectionRef = useRef(onSelectSection);
 
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const orbitRef = useRef<OrbitControls | null>(null);
-  const sunLightRef = useRef<THREE.DirectionalLight | null>(null);
-  const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
 
   const cameraGoalRef = useRef<{
     active: boolean;
@@ -115,8 +95,8 @@ export const SmartEcoFarmViewport3D = forwardRef<
     target: THREE.Vector3;
   }>({
     active: false,
-    pos: new THREE.Vector3(...CAMERA_MODES[0].position),
-    target: new THREE.Vector3(...CAMERA_MODES[0].target),
+    pos: new THREE.Vector3(44, 31, 46),
+    target: new THREE.Vector3(0, 1.2, 0.5),
   });
 
   useEffect(() => {
@@ -132,32 +112,20 @@ export const SmartEcoFarmViewport3D = forwardRef<
   }, [reservoirLevelPct]);
 
   useEffect(() => {
-    selectedZoneRef.current = selectedZoneId;
-  }, [selectedZoneId]);
+    highlightRef.current = highlightZoneId;
+  }, [highlightZoneId]);
 
   useEffect(() => {
-    onSelectZoneRef.current = onSelectZone;
-  }, [onSelectZone]);
+    lockedRef.current = interactionLocked;
+    if (orbitRef.current) {
+      orbitRef.current.enableRotate = !interactionLocked;
+      orbitRef.current.enableZoom = !interactionLocked;
+    }
+  }, [interactionLocked]);
 
-  // Smoothly update sky & sun lighting when timeOfDay changes
   useEffect(() => {
-    const cfg = SUN_LIGHTING[controls.timeOfDay];
-    if (sunLightRef.current) {
-      sunLightRef.current.position.set(...cfg.pos);
-      sunLightRef.current.color.setHex(cfg.sunColor);
-      sunLightRef.current.intensity = cfg.sunIntensity;
-    }
-    if (hemiLightRef.current) {
-      hemiLightRef.current.color.setHex(cfg.hemiSky);
-      hemiLightRef.current.intensity = cfg.hemiIntensity;
-    }
-    if (sceneRef.current) {
-      (sceneRef.current.background as THREE.Color).setHex(cfg.skyColor);
-      if (sceneRef.current.fog instanceof THREE.Fog) {
-        sceneRef.current.fog.color.setHex(cfg.skyColor);
-      }
-    }
-  }, [controls.timeOfDay]);
+    onSelectSectionRef.current = onSelectSection;
+  }, [onSelectSection]);
 
   const flyTo = useCallback(
     (position: [number, number, number], target: [number, number, number]) => {
@@ -168,35 +136,74 @@ export const SmartEcoFarmViewport3D = forwardRef<
     []
   );
 
-  const resetView = useCallback(() => {
-    flyTo(CAMERA_MODES[0].position, CAMERA_MODES[0].target);
-  }, [flyTo]);
-
-  const captureSnapshot = useCallback((): string | null => {
-    const renderer = rendererRef.current;
-    const scene = sceneRef.current;
-    const camera = cameraRef.current;
-    if (!renderer || !scene || !camera) return null;
-    renderer.render(scene, camera);
-    return renderer.domElement.toDataURL('image/png');
+  const getFittedOverview = useCallback(() => {
+    const container = mountRef.current;
+    const aspect = container
+      ? Math.max(300, container.clientWidth) / Math.max(300, container.clientHeight)
+      : 1.6;
+    return getResponsiveOverviewCamera(aspect);
   }, []);
+
+  const goHome = useCallback(() => {
+    const fitted = getFittedOverview();
+    flyTo(fitted.position, fitted.target);
+  }, [flyTo, getFittedOverview]);
+
+  const resetView = useCallback(() => {
+    const fitted = getFittedOverview();
+    flyTo(fitted.position, fitted.target);
+  }, [flyTo, getFittedOverview]);
+
+  // Smooth Zoom In / Zoom Out around the current camera target without losing sight of the farm
+  const stepZoom = useCallback((factor: number) => {
+    const camera = cameraRef.current;
+    const orbit = orbitRef.current;
+    if (!camera || !orbit) return;
+
+    const target = cameraGoalRef.current.active
+      ? cameraGoalRef.current.target.clone()
+      : orbit.target.clone();
+    const currentPos = cameraGoalRef.current.active
+      ? cameraGoalRef.current.pos.clone()
+      : camera.position.clone();
+
+    const offset = currentPos.sub(target);
+    const currentDist = offset.length();
+    const nextDist = THREE.MathUtils.clamp(
+      currentDist * factor,
+      MIN_CAMERA_DISTANCE,
+      MAX_CAMERA_DISTANCE
+    );
+    offset.setLength(nextDist);
+    const nextPos = target.clone().add(offset);
+    nextPos.y = Math.max(5.5, nextPos.y);
+
+    cameraGoalRef.current.pos.copy(nextPos);
+    cameraGoalRef.current.target.copy(target);
+    cameraGoalRef.current.active = true;
+  }, []);
+
+  const zoomIn = useCallback(() => stepZoom(0.76), [stepZoom]);
+  const zoomOut = useCallback(() => stepZoom(1.28), [stepZoom]);
 
   useImperativeHandle(
     ref,
     () => ({
       flyTo,
+      goHome,
       resetView,
-      captureSnapshot,
+      zoomIn,
+      zoomOut,
     }),
-    [flyTo, resetView, captureSnapshot]
+    [flyTo, goHome, resetView, zoomIn, zoomOut]
   );
 
-  // Mount Three.js WebGL scene once
+  // Initialize single managed WebGLRenderer + Three.js scene
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    const { supported, isSoftwareGl } = detectSoftwareWebGL();
+    const { supported, isSoftwareGl, isMobile } = detectWebGLProfile();
     if (!supported) {
       setWebglUnavailable(true);
       return;
@@ -209,36 +216,38 @@ export const SmartEcoFarmViewport3D = forwardRef<
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(container.clientWidth || 960, container.clientHeight || 600);
+    // Balanced pixel ratio: crisp on desktop, cool & fast on Android phones
+    const dprCap = isSoftwareGl ? 1 : isMobile ? 1.5 : 2;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+
+    const initW = Math.max(300, container.clientWidth || 960);
+    const initH = Math.max(320, container.clientHeight || 560);
+    renderer.setSize(initW, initH);
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
-    rendererRef.current = renderer;
 
-    const initLight = SUN_LIGHTING[controlsStateRef.current.timeOfDay];
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(initLight.skyColor);
-    scene.fog = new THREE.Fog(initLight.skyColor, 68, 170);
-    sceneRef.current = scene;
+    scene.background = new THREE.Color(0xcde4f2);
+    scene.fog = new THREE.Fog(0xcde4f2, 74, 175);
 
-    // Procedural Studio/Outdoor Environment Reflections (PMREM) on all devices
+    // PMREM Studio/Daylight Environment Map for realistic PBR reflections
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
     scene.environment = envRT.texture;
     scene.environmentIntensity = 0.55;
 
-    // 3-Point Daylight Rig: Warm Sun Key + Cool Sky/Earth Hemisphere + Back Fill
-    const hemi = new THREE.HemisphereLight(initLight.hemiSky, 0x6f7f54, initLight.hemiIntensity);
+    // Warm Daylight Rig + Cool Sky Bounce
+    const hemi = new THREE.HemisphereLight(0xe6f3fc, 0x6f7f54, 0.82);
     scene.add(hemi);
-    hemiLightRef.current = hemi;
 
-    const sun = new THREE.DirectionalLight(initLight.sunColor, initLight.sunIntensity);
-    sun.position.set(...initLight.pos);
+    const sun = new THREE.DirectionalLight(0xfff8ea, 2.05);
+    sun.position.set(32, 46, 28);
     if (!isSoftwareGl) {
       sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
+      const shadowRes = isMobile ? 1024 : 2048;
+      sun.shadow.mapSize.set(shadowRes, shadowRes);
       sun.shadow.camera.left = -42;
       sun.shadow.camera.right = 42;
       sun.shadow.camera.top = 34;
@@ -249,40 +258,46 @@ export const SmartEcoFarmViewport3D = forwardRef<
       sun.shadow.normalBias = 0.025;
     }
     scene.add(sun);
-    sunLightRef.current = sun;
 
     const fill = new THREE.DirectionalLight(0xc8e1f5, 0.42);
     fill.position.set(-28, 18, -32);
     scene.add(fill);
 
-    // Camera & Responsive OrbitControls
-    const width = container.clientWidth || 960;
-    const height = container.clientHeight || 600;
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.4, 280);
-    camera.position.set(...CAMERA_MODES[0].position);
+    // Responsive Auto-Fit Isometric Camera
+    const fitted = getResponsiveOverviewCamera(initW / initH);
+    const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.4, 280);
+    camera.position.set(...fitted.position);
     cameraRef.current = camera;
 
+    cameraGoalRef.current.pos.set(...fitted.position);
+    cameraGoalRef.current.target.set(...fitted.target);
+
+    // Safe, Gentle OrbitControls — Pan disabled so visitors never lose sight of the farm
     const orbit = new OrbitControls(camera, renderer.domElement);
-    orbit.target.set(...CAMERA_MODES[0].target);
+    orbit.target.set(...fitted.target);
+    orbit.enablePan = false;
     orbit.enableDamping = !isSoftwareGl;
-    orbit.dampingFactor = 0.075;
-    orbit.maxPolarAngle = Math.PI / 2 - 0.05;
-    orbit.minDistance = 7;
-    orbit.maxDistance = 92;
-    orbit.panSpeed = 0.85;
-    orbit.rotateSpeed = 0.8;
-    orbit.zoomSpeed = 0.95;
+    orbit.dampingFactor = 0.08;
+    orbit.minPolarAngle = 0.35;
+    orbit.maxPolarAngle = Math.PI / 2 - 0.14;
+    orbit.minDistance = MIN_CAMERA_DISTANCE;
+    orbit.maxDistance = MAX_CAMERA_DISTANCE;
+    orbit.rotateSpeed = 0.48;
+    orbit.zoomSpeed = 0.72;
+    orbit.enableRotate = !lockedRef.current;
+    orbit.enableZoom = !lockedRef.current;
     orbit.update();
     orbitRef.current = orbit;
 
-    // Immediately yield to user drag so camera never fights manual input
     const onOrbitStart = () => {
-      cameraGoalRef.current.active = false;
+      if (!lockedRef.current) {
+        cameraGoalRef.current.active = false;
+      }
     };
     orbit.addEventListener('start', onOrbitStart);
 
-    // Build complete Smart Eco-Farm 3D scene
-    const maxAniso = isSoftwareGl ? 1 : renderer.capabilities.getMaxAnisotropy();
+    // Preserve the entire detailed 3D Smart Eco-Farm scene unchanged!
+    const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const handles: SmartEcoFarmSceneHandles = buildSmartEcoFarmScene(maxAniso, isSoftwareGl);
     scene.add(handles.root);
 
@@ -290,17 +305,17 @@ export const SmartEcoFarmViewport3D = forwardRef<
       renderer.compile(scene, camera);
     }
 
-    // Raycast click-to-inspect (distinguishes clean tap/click from drag)
+    // Simplified click-to-focus (blocked during active automatic Demo Mode)
     const raycaster = new THREE.Raycaster();
     const downPos = new THREE.Vector2();
     const ndc = new THREE.Vector2();
-    let hoveredZone: string | null = null;
 
     const onPointerDown = (e: PointerEvent) => {
       downPos.set(e.clientX, e.clientY);
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      if (lockedRef.current) return;
       if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 7) return;
       const rect = renderer.domElement.getBoundingClientRect();
       ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -309,38 +324,15 @@ export const SmartEcoFarmViewport3D = forwardRef<
       const hits = raycaster.intersectObjects(handles.interactables, false);
       if (hits.length > 0) {
         const zoneId = hits[0].object.userData?.zoneId as string | undefined;
-        if (zoneId && INSPECTABLE_ZONES[zoneId]) {
-          const z = INSPECTABLE_ZONES[zoneId];
-          cameraGoalRef.current.pos.set(...z.cameraPosition);
-          cameraGoalRef.current.target.set(...z.cameraTarget);
-          cameraGoalRef.current.active = true;
-          onSelectZoneRef.current(zoneId);
+        if (zoneId) {
+          onSelectSectionRef.current(mapSceneZoneToSection(zoneId));
         }
-      }
-    };
-
-    let lastHoverCheck = 0;
-    const onPointerMove = (e: PointerEvent) => {
-      const now = performance.now();
-      if (now - lastHoverCheck < 90) return;
-      lastHoverCheck = now;
-      const rect = renderer.domElement.getBoundingClientRect();
-      ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(ndc, camera);
-      const hits = raycaster.intersectObjects(handles.interactables, false);
-      const nextHover = hits.length > 0 ? (hits[0].object.userData?.zoneId as string) : null;
-      if (nextHover !== hoveredZone) {
-        hoveredZone = nextHover;
-        renderer.domElement.style.cursor = hoveredZone ? 'pointer' : 'grab';
       }
     };
 
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
-    renderer.domElement.addEventListener('pointermove', onPointerMove);
 
-    // WebGL context loss/restore handlers
     const onContextLost = (ev: Event) => {
       ev.preventDefault();
       setContextLost(true);
@@ -351,18 +343,17 @@ export const SmartEcoFarmViewport3D = forwardRef<
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    // ResizeObserver keeps viewport locked to container aspect
     const ro = new ResizeObserver(() => {
       if (!container) return;
       const w = Math.max(300, container.clientWidth);
-      const h = Math.max(320, container.clientHeight);
+      const h = Math.max(300, container.clientHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     });
     ro.observe(container);
 
-    // Render Loop: GPU rAF + fenceSync afterDraw pacing on software WebGL
+    // Single Managed Animation Loop (GPU rAF + Software-WebGL fenceSync pacing)
     let disposed = false;
     let frameId = 0;
     let lastTime = performance.now();
@@ -402,12 +393,12 @@ export const SmartEcoFarmViewport3D = forwardRef<
       // Smooth damped camera transitions
       const goal = cameraGoalRef.current;
       if (goal.active) {
-        camera.position.x = THREE.MathUtils.damp(camera.position.x, goal.pos.x, 4.2, dt);
-        camera.position.y = THREE.MathUtils.damp(camera.position.y, goal.pos.y, 4.2, dt);
-        camera.position.z = THREE.MathUtils.damp(camera.position.z, goal.pos.z, 4.2, dt);
-        orbit.target.x = THREE.MathUtils.damp(orbit.target.x, goal.target.x, 4.6, dt);
-        orbit.target.y = THREE.MathUtils.damp(orbit.target.y, goal.target.y, 4.6, dt);
-        orbit.target.z = THREE.MathUtils.damp(orbit.target.z, goal.target.z, 4.6, dt);
+        camera.position.x = THREE.MathUtils.damp(camera.position.x, goal.pos.x, 3.8, dt);
+        camera.position.y = THREE.MathUtils.damp(camera.position.y, goal.pos.y, 3.8, dt);
+        camera.position.z = THREE.MathUtils.damp(camera.position.z, goal.pos.z, 3.8, dt);
+        orbit.target.x = THREE.MathUtils.damp(orbit.target.x, goal.target.x, 4.2, dt);
+        orbit.target.y = THREE.MathUtils.damp(orbit.target.y, goal.target.y, 4.2, dt);
+        orbit.target.z = THREE.MathUtils.damp(orbit.target.z, goal.target.z, 4.2, dt);
 
         if (
           camera.position.distanceTo(goal.pos) < 0.08 &&
@@ -424,7 +415,7 @@ export const SmartEcoFarmViewport3D = forwardRef<
         controlsStateRef.current,
         batteryRef.current,
         reservoirRef.current,
-        selectedZoneRef.current,
+        highlightRef.current,
         elapsed,
         dt
       );
@@ -449,15 +440,12 @@ export const SmartEcoFarmViewport3D = forwardRef<
       orbit.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);
-      renderer.domElement.removeEventListener('pointermove', onPointerMove);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
       handles.dispose();
       envRT.dispose();
       pmrem.dispose();
       renderer.dispose();
-      rendererRef.current = null;
-      sceneRef.current = null;
       cameraRef.current = null;
       orbitRef.current = null;
     };
@@ -465,13 +453,12 @@ export const SmartEcoFarmViewport3D = forwardRef<
 
   if (webglUnavailable) {
     return (
-      <div className="w-full h-full flex items-center justify-center bg-[#F5F3E7] text-[#1B4332] p-8 text-center">
+      <div className="w-full h-full flex items-center justify-center bg-[#D8F3DC] text-[#081C15] p-6 text-center">
         <div className="max-w-md bg-white border border-[#95D5B2] rounded-2xl p-6 shadow-sm">
-          <h3 className="text-lg font-bold">Interactive 3D Viewport Unavailable</h3>
+          <h3 className="text-lg font-bold text-[#1B4332]">3D Display Unavailable</h3>
           <p className="text-sm text-[#2D6A4F] mt-2 leading-relaxed">
-            Your browser or device currently has WebGL disabled. Enable hardware graphics
-            acceleration or open KRISHI RAKSHAK in a WebGL-capable browser to explore the live 3D
-            Smart Eco-Farm Simulator.
+            WebGL is currently disabled on this device. Please enable hardware acceleration or use a
+            WebGL-capable browser to view the 3D Smart Eco-Farm.
           </p>
         </div>
       </div>
@@ -480,13 +467,16 @@ export const SmartEcoFarmViewport3D = forwardRef<
 
   return (
     <div className="relative w-full h-full bg-[#cde4f2] select-none overflow-hidden">
-      <div ref={mountRef} className="w-full h-full touch-none" />
+      <div
+        ref={mountRef}
+        className={`w-full h-full touch-none ${interactionLocked ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}
+      />
       {contextLost && (
-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#1B4332]/85 text-white p-6">
-          <div className="bg-[#1B4332] border border-[#95D5B2]/40 rounded-xl p-5 max-w-sm text-center">
-            <p className="font-semibold text-base">Graphics context paused</p>
-            <p className="text-xs text-[#95D5B2] mt-1">
-              Restoring the 3D Smart Eco-Farm simulation automatically...
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#081C15]/85 text-white p-6">
+          <div className="bg-[#1B4332] border border-[#74C69D]/50 rounded-xl p-5 max-w-sm text-center">
+            <p className="font-semibold text-base">Restoring 3D View</p>
+            <p className="text-xs text-[#B7E4C7] mt-1">
+              Graphics context paused briefly and is resuming automatically.
             </p>
           </div>
         </div>
